@@ -95,11 +95,11 @@ fun SettingsHubScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // البطاقة 1: إعدادات التنقيط والتقييم
+            // البطاقة 1: إعدادات التنقيط والتقييم وتذكيرات الأنشطة
             item {
                 SettingsCategoryCard(
                     title = "إعدادات التنقيط والتقييم",
-                    subtitle = "سلم درجات الحضور، ونقاط شارات الكفاية وشارات الهواية الإضافية، ومعايير تقييم القادة",
+                    subtitle = "سلم درجات الحضور، نقاط الشارات، معايير تقييم القادة، وتذكيرات الأنشطة",
                     icon = Icons.Default.Assessment,
                     iconContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                     iconTint = MaterialTheme.colorScheme.primary,

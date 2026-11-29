@@ -15,7 +15,10 @@ import com.example.domain.finance.FinanceTransactionType
 import com.example.domain.scout.ScoutRepository
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +52,23 @@ class ActivityRepositoryImpl(
 
     override fun observeUpcomingActivities(limit: Int): Flow<List<Activity>> {
         return dataSource.observeUpcomingActivities(limit)
+    }
+
+    override suspend fun getUpcomingActivitiesOnce(limit: Int): Result<List<Activity>> {
+        return try {
+            val algiersZone = ZoneId.of("Africa/Algiers")
+            val startOfTodayMillis = LocalDate.now(algiersZone)
+                .atStartOfDay(algiersZone)
+                .toInstant()
+                .toEpochMilli()
+            Result.success(dataSource.getUpcomingActivitiesOnce(startOfTodayMillis, limit))
+        } catch (e: TimeoutCancellationException) {
+            Result.failure(e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     override suspend fun getActivityById(id: String): Activity? {

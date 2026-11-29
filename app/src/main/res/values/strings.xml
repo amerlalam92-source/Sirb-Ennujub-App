@@ -1157,6 +1157,29 @@
     <string name="write_failure_review_retry">يرجى مراجعة البيانات وإعادة إدخالها</string>
     <string name="write_failure_more_format">و %1$d أخرى</string>
     <string name="write_failure_dismiss">إغلاق التنبيه</string>
+
+    <!-- تذكيرات الأنشطة القادمة -->
+    <string name="settings_reminders_section">تذكيرات الأنشطة</string>
+    <string name="settings_reminders_switch_label">تفعيل تذكيرات الأنشطة القادمة</string>
+    <string name="settings_reminders_day_before">تذكير قبل يوم من النشاط</string>
+    <string name="settings_reminders_same_day">تذكير في يوم النشاط</string>
+    <string name="settings_reminders_delay_note">قد يتأخر وصول التذكير بضع ساعات بحسب نظام الهاتف</string>
+    <string name="settings_reminders_keep_one_option">يجب الإبقاء على خيار تذكير واحد على الأقل</string>
+    <string name="settings_reminders_permission_rationale_title">إذن الإشعارات</string>
+    <string name="settings_reminders_permission_rationale_body">لإرسال تذكيرات بالأنشطة القادمة نحتاج إذن الإشعارات</string>
+    <string name="settings_reminders_permission_allow">السماح</string>
+    <string name="settings_reminders_permission_denied_hint">تعذّر تفعيل التذكيرات لأن إذن الإشعارات غير مفعّل. يمكنك تفعيله من إعدادات الإشعارات للتطبيق.</string>
+    <string name="settings_reminders_open_app_settings">فتح إعدادات الإشعارات</string>
+    <string name="reminder_channel_name">تذكيرات الأنشطة</string>
+    <string name="reminder_channel_description">إشعارات محلية لتذكير القادة بالأنشطة الكشفية القادمة</string>
+    <string name="reminder_public_title">تذكير بنشاط كشفي</string>
+    <string name="reminder_public_body">لديك نشاط قادم، افتح التطبيق لعرض التفاصيل</string>
+    <string name="reminder_single_title_format">تذكير: %1$s</string>
+    <string name="reminder_body_tomorrow">النشاط غداً</string>
+    <string name="reminder_body_today">النشاط اليوم</string>
+    <string name="reminder_body_with_time_format">%1$s — %2$s</string>
+    <string name="reminder_grouped_title_format">لديك %1$d أنشطة قادمة</string>
+    <string name="reminder_grouped_body">افتح التطبيق لعرض تفاصيل الأنشطة القادمة</string>
 </resources>
 
 

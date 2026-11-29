@@ -56,7 +56,14 @@ data class SettingsUiState(
     val isReconcilingFinance: Boolean = false,
     val financeMaintenanceReport: FinanceMaintenanceReport? = null,
     val isLoading: Boolean = false,
-    val isSaving: Boolean = false
+    val isSaving: Boolean = false,
+
+    // تذكيرات الأنشطة القادمة
+    val remindersEnabled: Boolean = false,
+    val remindDayBefore: Boolean = true,
+    val remindSameDay: Boolean = true,
+    val notificationsAllowed: Boolean = true,
+    val remindersPermissionDenied: Boolean = false
 ) {
     // خصائص مشتقة للمجموع النهائي لكل حالة حضور
     val presentPoints: Int get() = basePoints + earlyBonus

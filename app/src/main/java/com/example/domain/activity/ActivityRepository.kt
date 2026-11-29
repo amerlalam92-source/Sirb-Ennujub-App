@@ -58,6 +58,7 @@ interface ActivityRepository {
 
     fun observeActivities(): Flow<List<Activity>>
     fun observeUpcomingActivities(limit: Int = 20): Flow<List<Activity>>
+    suspend fun getUpcomingActivitiesOnce(limit: Int = 50): Result<List<Activity>> = Result.success(emptyList())
     suspend fun getActivityById(id: String): Activity?
     suspend fun addActivity(activity: Activity): Result<String>
     suspend fun updateActivity(activity: Activity): Result<Unit>

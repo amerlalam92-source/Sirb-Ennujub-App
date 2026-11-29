@@ -127,9 +127,11 @@ interface AppContainer {
     val revokeHobbyBadgeUseCase: com.example.domain.hobby.usecases.RevokeHobbyBadgeUseCase
     val observeHobbyBadgeProgressForScoutUseCase: com.example.domain.hobby.usecases.ObserveHobbyBadgeProgressForScoutUseCase
 
-    // تفضيلات السمة ووضع العرض وتكبير الواجهة
+    // تفضيلات السمة ووضع العرض وتكبير الواجهة وتذكيرات الأنشطة
     val themePreferences: com.example.data.preferences.ThemePreferences
     val uiScalePreferences: com.example.data.preferences.UiScalePreferences
+    val reminderPreferences: com.example.data.preferences.ReminderPreferences
+    val activityReminderScheduler: com.example.reminders.ActivityReminderScheduler
 
     // متابعة حفظ القرآن الكريم والمدارس القرآنية
     val quranSchoolRepository: com.example.domain.quran.QuranSchoolRepository
@@ -216,6 +218,14 @@ class DefaultAppContainer(
         com.example.data.preferences.UiScalePreferences(context)
     }
 
+    override val reminderPreferences: com.example.data.preferences.ReminderPreferences by lazy {
+        com.example.data.preferences.ReminderPreferences(context)
+    }
+
+    override val activityReminderScheduler: com.example.reminders.ActivityReminderScheduler by lazy {
+        com.example.reminders.ActivityReminderScheduler(context)
+    }
+
     // مصدر بيانات Firebase Auth
     private val firebaseAuth: FirebaseAuth by lazy {
         firebaseAuthProvider()
@@ -239,7 +249,22 @@ class DefaultAppContainer(
     }
 
     override val authRepository: AuthRepository by lazy {
-        AuthRepositoryImpl(authDataSource, firestore, dataLoadErrorReporter)
+        AuthRepositoryImpl(
+            dataSource = authDataSource,
+            firestore = firestore,
+            errorReporter = dataLoadErrorReporter,
+            onLogout = {
+                activityReminderScheduler.cancel()
+                reminderPreferences.clearAll()
+            },
+            onLoginSuccess = {
+                if (reminderPreferences.enabled &&
+                    com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(context)
+                ) {
+                    activityReminderScheduler.schedule()
+                }
+            }
+        )
     }
 
     override val googleSignInHelper: com.example.data.auth.GoogleSignInHelper by lazy {

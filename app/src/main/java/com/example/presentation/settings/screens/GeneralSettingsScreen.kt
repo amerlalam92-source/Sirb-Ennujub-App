@@ -73,6 +73,7 @@ import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.LocalAppTerms
 import com.example.presentation.settings.SettingsEvent
 import com.example.presentation.settings.SettingsViewModel
+import com.example.presentation.settings.components.ActivityRemindersSection
 
 /**
  * شاشة إعدادات التنقيط والتقييم (GeneralSettingsScreen)
@@ -536,6 +537,28 @@ fun GeneralSettingsScreen(
                         }
                     }
                 }
+
+                // فاصل بصري
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+
+                // =============================================================
+                // قسم تذكيرات الأنشطة القادمة (Activity Reminders)
+                // =============================================================
+                ActivityRemindersSection(
+                    remindersEnabled = uiState.remindersEnabled,
+                    remindDayBefore = uiState.remindDayBefore,
+                    remindSameDay = uiState.remindSameDay,
+                    notificationsAllowed = uiState.notificationsAllowed,
+                    remindersPermissionDenied = uiState.remindersPermissionDenied,
+                    onRefreshReminderState = { viewModel.refreshReminderState() },
+                    onSetRemindersEnabled = { viewModel.setRemindersEnabled(it) },
+                    onNotificationPermissionResult = { viewModel.onNotificationPermissionResult(it) },
+                    onRemindDayBeforeChanged = { viewModel.onRemindDayBeforeChanged(it) },
+                    onRemindSameDayChanged = { viewModel.onRemindSameDayChanged(it) }
+                )
             }
         }
 

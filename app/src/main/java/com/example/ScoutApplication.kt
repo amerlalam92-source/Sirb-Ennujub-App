@@ -43,5 +43,11 @@ class ScoutApplication : Application() {
 
         // تهيئة حاوية التبعيات (تحتوي على FirebaseAuth و FirebaseFirestore)
         container = DefaultAppContainer(this)
+
+        if (container.reminderPreferences.enabled &&
+            com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(this)
+        ) {
+            container.activityReminderScheduler.schedule()
+        }
     }
 }

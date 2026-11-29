@@ -16,14 +16,18 @@ import com.example.domain.activity.ActivityStatus
 import com.example.domain.activity.ActivityType
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 
 /**
  * مصدر بيانات الأنشطة الكشفية عبر Cloud Firestore (Data Layer)
@@ -111,6 +115,58 @@ class ActivityFirestoreDataSource(
         }
         return snapshot.documents.mapNotNull { doc ->
             mapDocumentToActivity(doc)
+        }
+    }
+
+    /**
+     * جلب لقطة واحدة للأنشطة المخططة القادمة (من الخادم مع مهلة 20 ثانية ثم العودة للكاش عند انقطاع الاتصال)
+     */
+    suspend fun getUpcomingActivitiesOnce(
+        startOfTodayMillis: Long,
+        limit: Int = 50
+    ): List<Activity> {
+        val query = collection
+            .whereGreaterThanOrEqualTo("endDate", startOfTodayMillis)
+            .orderBy("endDate", Query.Direction.ASCENDING)
+            .limit(limit.toLong())
+
+        val snapshot = try {
+            withTimeout(20_000L) {
+                query.get(Source.SERVER).await()
+            }
+        } catch (_: TimeoutCancellationException) {
+            Log.w("ActivityFirestoreDS", "Server fetch timed out for upcoming activities, falling back to cache")
+            query.get(Source.CACHE).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isTransientFetchError(e)) {
+                Log.w("ActivityFirestoreDS", "Transient error fetching upcoming activities, falling back to cache")
+                try {
+                    query.get(Source.CACHE).await()
+                } catch (cacheError: CancellationException) {
+                    throw cacheError
+                } catch (_: Exception) {
+                    throw e
+                }
+            } else {
+                throw e
+            }
+        }
+
+        return snapshot.documents
+            .mapNotNull { doc -> mapDocumentToActivity(doc) }
+            .filter { it.activityStatus == ActivityStatus.PLANNED }
+    }
+
+    private fun isTransientFetchError(throwable: Throwable): Boolean {
+        return when (throwable) {
+            is FirebaseFirestoreException -> {
+                throwable.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                    throwable.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+            }
+            is IOException -> true
+            else -> false
         }
     }
 

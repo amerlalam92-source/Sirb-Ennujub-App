@@ -31,7 +31,9 @@ import kotlinx.coroutines.tasks.await
 class AuthRepositoryImpl(
     private val dataSource: FirebaseAuthDataSource,
     private val firestore: FirebaseFirestore,
-    private val errorReporter: DataLoadErrorReporter? = null
+    private val errorReporter: DataLoadErrorReporter? = null,
+    private val onLogout: (() -> Unit)? = null,
+    private val onLoginSuccess: (() -> Unit)? = null
 ) : AuthRepository {
 
     companion object {
@@ -53,6 +55,7 @@ class AuthRepositoryImpl(
         val result = dataSource.signInWithEmail(email, password)
         return result.map { user ->
             ensureLeaderDocument(user)
+            onLoginSuccess?.invoke()
             user
         }
     }
@@ -61,6 +64,7 @@ class AuthRepositoryImpl(
         val result = dataSource.signInWithGoogle(idToken)
         return result.map { user ->
             ensureLeaderDocument(user)
+            onLoginSuccess?.invoke()
             user
         }
     }
@@ -188,6 +192,7 @@ class AuthRepositoryImpl(
 
     override fun logout() {
         cachedLeader = null
+        onLogout?.invoke()
         dataSource.signOut()
     }
 
@@ -385,6 +390,8 @@ class AuthRepositoryImpl(
             }
 
             user.delete().await()
+            cachedLeader = null
+            onLogout?.invoke()
             Result.success(Unit)
         } catch (e: FirebaseAuthRecentLoginRequiredException) {
             Log.w(TAG, "Recent login required to delete account for $uid", e)

@@ -29,7 +29,9 @@ import com.example.domain.settings.TermsRepository
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Base64
+import com.example.data.preferences.ReminderPreferences
 import com.example.data.settings.LocalSettingsCache
+import com.example.reminders.ActivityReminderScheduler
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.launch
 
@@ -44,7 +46,10 @@ class SettingsViewModel(
     private val authRepository: AuthRepository,
     private val brandingRepository: BrandingRepository,
     private val termsRepository: TermsRepository,
-    private val activityRepository: ActivityRepository
+    private val activityRepository: ActivityRepository,
+    private val reminderPreferences: ReminderPreferences? = null,
+    private val reminderScheduler: ActivityReminderScheduler? = null,
+    private val notificationsAllowedProvider: () -> Boolean = { true }
 ) : ViewModel() {
 
     private val _isMainLeader = MutableStateFlow(false)
@@ -127,6 +132,8 @@ class SettingsViewModel(
                 }
             }
         }
+
+        refreshReminderState()
     }
 
     // === دوال سلم التنقيط (Base 10 + Modifiers) ===
@@ -587,6 +594,110 @@ class SettingsViewModel(
         _uiState.update { it.copy(financeMaintenanceReport = null) }
     }
 
+    // === دوال تذكيرات الأنشطة القادمة ===
+
+    fun refreshReminderState() {
+        val allowed = notificationsAllowedProvider()
+        val prefs = reminderPreferences
+        _uiState.update { current ->
+            current.copy(
+                remindersEnabled = prefs?.enabled ?: current.remindersEnabled,
+                remindDayBefore = prefs?.remindDayBefore ?: current.remindDayBefore,
+                remindSameDay = prefs?.remindSameDay ?: current.remindSameDay,
+                notificationsAllowed = allowed,
+                remindersPermissionDenied = if (allowed) false else current.remindersPermissionDenied
+            )
+        }
+    }
+
+    fun setRemindersEnabled(enabled: Boolean) {
+        if (enabled) {
+            val allowed = notificationsAllowedProvider()
+            if (!allowed) {
+                reminderPreferences?.enabled = false
+                reminderScheduler?.cancel()
+                _uiState.update {
+                    it.copy(
+                        remindersEnabled = false,
+                        notificationsAllowed = false,
+                        remindersPermissionDenied = true
+                    )
+                }
+                return
+            }
+            reminderPreferences?.let { prefs ->
+                prefs.enabled = true
+                if (!prefs.remindDayBefore && !prefs.remindSameDay) {
+                    prefs.remindDayBefore = true
+                }
+            }
+            reminderScheduler?.schedule()
+            _uiState.update {
+                it.copy(
+                    remindersEnabled = true,
+                    remindDayBefore = reminderPreferences?.remindDayBefore ?: it.remindDayBefore,
+                    remindSameDay = reminderPreferences?.remindSameDay ?: it.remindSameDay,
+                    notificationsAllowed = true,
+                    remindersPermissionDenied = false
+                )
+            }
+        } else {
+            reminderPreferences?.enabled = false
+            reminderPreferences?.clear()
+            reminderScheduler?.cancel()
+            _uiState.update {
+                it.copy(
+                    remindersEnabled = false,
+                    remindersPermissionDenied = false
+                )
+            }
+        }
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        if (granted) {
+            setRemindersEnabled(true)
+        } else {
+            reminderPreferences?.enabled = false
+            reminderScheduler?.cancel()
+            _uiState.update {
+                it.copy(
+                    remindersEnabled = false,
+                    notificationsAllowed = false,
+                    remindersPermissionDenied = true
+                )
+            }
+        }
+    }
+
+    fun onRemindDayBeforeChanged(checked: Boolean) {
+        if (!checked && !_uiState.value.remindSameDay) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("يجب الإبقاء على خيار تذكير واحد على الأقل"))
+            }
+            return
+        }
+        reminderPreferences?.remindDayBefore = checked
+        _uiState.update { it.copy(remindDayBefore = checked) }
+        if (_uiState.value.remindersEnabled && notificationsAllowedProvider()) {
+            reminderScheduler?.schedule()
+        }
+    }
+
+    fun onRemindSameDayChanged(checked: Boolean) {
+        if (!checked && !_uiState.value.remindDayBefore) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("يجب الإبقاء على خيار تذكير واحد على الأقل"))
+            }
+            return
+        }
+        reminderPreferences?.remindSameDay = checked
+        _uiState.update { it.copy(remindSameDay = checked) }
+        if (_uiState.value.remindersEnabled && notificationsAllowedProvider()) {
+            reminderScheduler?.schedule()
+        }
+    }
+
     class Factory(
         private val observePointsSettingsUseCase: ObservePointsSettingsUseCase,
         private val updatePointsSettingsUseCase: UpdatePointsSettingsUseCase,
@@ -598,7 +709,10 @@ class SettingsViewModel(
         private val authRepository: AuthRepository,
         private val brandingRepository: BrandingRepository,
         private val termsRepository: TermsRepository,
-        private val activityRepository: ActivityRepository
+        private val activityRepository: ActivityRepository,
+        private val reminderPreferences: ReminderPreferences? = null,
+        private val reminderScheduler: ActivityReminderScheduler? = null,
+        private val notificationsAllowedProvider: () -> Boolean = { true }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -613,7 +727,10 @@ class SettingsViewModel(
                 authRepository,
                 brandingRepository,
                 termsRepository,
-                activityRepository
+                activityRepository,
+                reminderPreferences,
+                reminderScheduler,
+                notificationsAllowedProvider
             ) as T
         }
     }

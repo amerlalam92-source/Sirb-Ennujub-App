@@ -4,6 +4,7 @@
     <exclude domain="sharedpref" path="app_settings_cache.xml" />
     <exclude domain="sharedpref" path="branding_prefs.xml" />
     <exclude domain="sharedpref" path="app_migrations.xml" />
+    <exclude domain="sharedpref" path="scout_reminder_preferences.xml" />
     <exclude domain="database" path="." />
     <exclude domain="file" path="." />
     <exclude domain="external" path="." />

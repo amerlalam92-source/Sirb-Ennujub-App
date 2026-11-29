@@ -649,7 +649,14 @@ fun ScoutNavGraph(
                     authRepository = appContainer.authRepository,
                     brandingRepository = appContainer.brandingRepository,
                     termsRepository = appContainer.termsRepository,
-                    activityRepository = appContainer.activityRepository
+                    activityRepository = appContainer.activityRepository,
+                    reminderPreferences = appContainer.reminderPreferences,
+                    reminderScheduler = appContainer.activityReminderScheduler,
+                    notificationsAllowedProvider = {
+                        com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
+                            navController.context
+                        )
+                    }
                 )
             )
 
@@ -688,7 +695,14 @@ fun ScoutNavGraph(
                     authRepository = appContainer.authRepository,
                     brandingRepository = appContainer.brandingRepository,
                     termsRepository = appContainer.termsRepository,
-                    activityRepository = appContainer.activityRepository
+                    activityRepository = appContainer.activityRepository,
+                    reminderPreferences = appContainer.reminderPreferences,
+                    reminderScheduler = appContainer.activityReminderScheduler,
+                    notificationsAllowedProvider = {
+                        com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
+                            navController.context
+                        )
+                    }
                 )
             )
 
@@ -730,7 +744,14 @@ fun ScoutNavGraph(
                     authRepository = appContainer.authRepository,
                     brandingRepository = appContainer.brandingRepository,
                     termsRepository = appContainer.termsRepository,
-                    activityRepository = appContainer.activityRepository
+                    activityRepository = appContainer.activityRepository,
+                    reminderPreferences = appContainer.reminderPreferences,
+                    reminderScheduler = appContainer.activityReminderScheduler,
+                    notificationsAllowedProvider = {
+                        com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
+                            navController.context
+                        )
+                    }
                 )
             )
             GeneralSettingsScreen(
@@ -758,7 +779,14 @@ fun ScoutNavGraph(
                     authRepository = appContainer.authRepository,
                     brandingRepository = appContainer.brandingRepository,
                     termsRepository = appContainer.termsRepository,
-                    activityRepository = appContainer.activityRepository
+                    activityRepository = appContainer.activityRepository,
+                    reminderPreferences = appContainer.reminderPreferences,
+                    reminderScheduler = appContainer.activityReminderScheduler,
+                    notificationsAllowedProvider = {
+                        com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
+                            navController.context
+                        )
+                    }
                 )
             )
             FinanceSettingsScreen(
@@ -786,7 +814,14 @@ fun ScoutNavGraph(
                     authRepository = appContainer.authRepository,
                     brandingRepository = appContainer.brandingRepository,
                     termsRepository = appContainer.termsRepository,
-                    activityRepository = appContainer.activityRepository
+                    activityRepository = appContainer.activityRepository,
+                    reminderPreferences = appContainer.reminderPreferences,
+                    reminderScheduler = appContainer.activityReminderScheduler,
+                    notificationsAllowedProvider = {
+                        com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
+                            navController.context
+                        )
+                    }
                 )
             )
             MainLeaderSettingsScreen(
@@ -817,7 +852,14 @@ fun ScoutNavGraph(
                     authRepository = appContainer.authRepository,
                     brandingRepository = appContainer.brandingRepository,
                     termsRepository = appContainer.termsRepository,
-                    activityRepository = appContainer.activityRepository
+                    activityRepository = appContainer.activityRepository,
+                    reminderPreferences = appContainer.reminderPreferences,
+                    reminderScheduler = appContainer.activityReminderScheduler,
+                    notificationsAllowedProvider = {
+                        com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
+                            navController.context
+                        )
+                    }
                 )
             )
             AccountSettingsScreen(
