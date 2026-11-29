@@ -157,7 +157,7 @@ fun AttendanceReportScreen(
                 }
             }
 
-            uiState.pastActivities.isEmpty() -> {
+            uiState.pastTrainingMeetings.isEmpty() -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -211,8 +211,8 @@ fun AttendanceReportScreen(
                                         isHeader = true
                                     )
 
-                                    // أعمدة الأنشطة السابقة
-                                    uiState.pastActivities.forEach { activity ->
+                                    // أعمدة الاجتماعات التدريبية السابقة
+                                    uiState.pastTrainingMeetings.forEach { activity ->
                                         val dateStr = if (activity.startDate > 0) {
                                             dateFormat.format(Date(activity.startDate))
                                         } else {
@@ -285,8 +285,8 @@ fun AttendanceReportScreen(
                                             isHeader = false
                                         )
 
-                                        // خلايا الأنشطة
-                                        uiState.pastActivities.forEach { activity ->
+                                        // خلايا الاجتماعات التدريبية
+                                        uiState.pastTrainingMeetings.forEach { activity ->
                                             val record = uiState.getAttendance(activity.id, scout.id)
                                             val (color, icon) = getAttendanceStatusColorAndIcon(record?.attendanceStatus)
 

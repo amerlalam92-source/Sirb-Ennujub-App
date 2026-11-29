@@ -4527,9 +4527,10 @@ object PdfExporter {
         val totalAvailableWidth = rightMargin - leftMargin
 
         val activeScouts = scouts.filter { it.isActive }
+        val filteredActivities = activities.filter { it.activityType == ActivityType.TRAINING_MEETING }
         val rowsPerPage = 16
         val maxActivitiesPerPage = 6
-        val activityChunks = if (activities.isNotEmpty()) activities.chunked(maxActivitiesPerPage) else listOf(emptyList())
+        val activityChunks = if (filteredActivities.isNotEmpty()) filteredActivities.chunked(maxActivitiesPerPage) else listOf(emptyList())
         val scoutChunks = if (activeScouts.isNotEmpty()) activeScouts.chunked(rowsPerPage) else listOf(emptyList())
         val totalPages = maxOf(1, activityChunks.size * scoutChunks.size)
 
@@ -4554,7 +4555,7 @@ object PdfExporter {
                 val page = pdfDocument.startPage(pageInfo)
                 val canvas = page.canvas
 
-                val subInfo = "تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${activeScouts.size} | إجمالي الأنشطة: ${activities.size}"
+                val subInfo = "تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${activeScouts.size} | إجمالي الأنشطة: ${filteredActivities.size}"
                 drawScoutPdfHeader(canvas, pageWidth, "تقرير الحضور الشامل", subInfo, cairoFont, cairoBold, context, isLandscape = true, terms = terms)
 
                 val tableTop = 86f
@@ -4649,12 +4650,17 @@ object PdfExporter {
                     for (act in activityChunk) {
                         rowX -= actColWidth
                         val status = attendanceMap[scout.id]?.get(act.id).orEmpty()
-                        val (label, textColor) = when {
-                            status.contains("present", true) || status.contains("حاضر") -> "حاضر" to Color.rgb(46, 125, 50)
-                            status.contains("very_late", true) || status.contains("جداً") -> "متأخر+" to Color.rgb(230, 74, 25)
-                            status.contains("late", true) || status.contains("متأخر") -> "متأخر" to Color.rgb(245, 124, 0)
-                            status.contains("excused", true) || status.contains("عذر") -> "بعذر" to Color.rgb(251, 140, 0)
-                            status.contains("absent", true) || status.contains("غائب") -> "غائب" to Color.rgb(211, 47, 47)
+                        val (label, textColor) = when (status.trim().lowercase(Locale.ROOT)) {
+                            AttendanceStatus.PRESENT.key, AttendanceStatus.PRESENT.arabicLabel ->
+                                "حاضر" to Color.rgb(46, 125, 50) // Green
+                            AttendanceStatus.LATE.key, AttendanceStatus.LATE.arabicLabel ->
+                                "متأخر" to Color.rgb(245, 124, 0) // Orange
+                            AttendanceStatus.VERY_LATE.key, AttendanceStatus.VERY_LATE.arabicLabel ->
+                                "متأخر جداً" to Color.rgb(230, 74, 25) // Deep Orange
+                            AttendanceStatus.ABSENT_EXCUSED.key, AttendanceStatus.ABSENT_EXCUSED.arabicLabel ->
+                                "غائب بعذر" to Color.rgb(251, 140, 0) // Amber
+                            AttendanceStatus.ABSENT_UNEXCUSED.key, AttendanceStatus.ABSENT_UNEXCUSED.arabicLabel ->
+                                "غائب بدون عذر" to Color.rgb(211, 47, 47) // Red
                             else -> "—" to Color.GRAY
                         }
                         statusPaint.color = textColor
@@ -4664,11 +4670,11 @@ object PdfExporter {
 
                     // حساب الحضور الكلي والنسبة
                     val scoutMap = attendanceMap[scout.id].orEmpty()
-                    val totalAttended = activities.count { act ->
+                    val totalAttended = filteredActivities.count { act ->
                         val st = scoutMap[act.id].orEmpty()
                         st.contains("present", true) || st.contains("late", true) || st.contains("حاضر") || st.contains("متأخر")
                     }
-                    val pct = if (activities.isNotEmpty()) (totalAttended.toDouble() * 100.0 / activities.size) else 0.0
+                    val pct = if (filteredActivities.isNotEmpty()) (totalAttended.toDouble() * 100.0 / filteredActivities.size) else 0.0
 
                     // 3) المجموع
                     rowX -= totalColWidth
@@ -4697,7 +4703,7 @@ object PdfExporter {
                     textAlign = Paint.Align.CENTER
                 }
                 canvas.drawText(
-                    "دليل الرموز: حاضر (أخضر) | متأخر (برتقالي) | غائب بعذر (كهرماني) | غائب بدون عذر (أحمر)",
+                    "دليل الرموز: حاضر (أخضر) | متأخر (برتقالي) | متأخر جداً (برتقالي غامق) | غائب بعذر (كهرماني) | غائب بدون عذر (أحمر)",
                     pageWidth / 2f,
                     pageHeight - 34f,
                     legendPaint

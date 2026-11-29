@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityRepository
 import com.example.domain.activity.ActivityStatus
+import com.example.domain.activity.ActivityType
 import com.example.domain.attendance.Attendance
 import com.example.domain.attendance.AttendanceRepository
 import com.example.domain.attendance.AttendanceStatus
@@ -55,6 +56,7 @@ data class GeneralReportsUiState(
     val scouts: List<Scout> = emptyList(), // الأشبال النشطون مرتبون أبجدياً
     val pastActivities: List<Activity> = emptyList(), // الأنشطة السابقة مرتبة زمنياً تصاعدياً للمصفوفة
     val pastActivitiesDescending: List<Activity> = emptyList(), // الأنشطة السابقة مرتبة تنازلياً لتقرير الأنشطة
+    val pastTrainingMeetings: List<Activity> = emptyList(), // الاجتماعات التدريبية السابقة فقط لتقرير الحضور الشامل
     val attendanceMap: Map<String, Map<String, Attendance>> = emptyMap(), // activityId -> (scoutId -> Attendance)
     val errorMessage: String? = null
 ) {
@@ -66,23 +68,23 @@ data class GeneralReportsUiState(
     }
 
     /**
-     * إجمالي مرات حضور الشبل (حاضر، متأخر، متأخر جداً)
+     * إجمالي مرات حضور الشبل في الاجتماعات التدريبية (حاضر، متأخر، متأخر جداً)
      */
     fun getScoutTotalAttendance(scoutId: String): Int {
-        if (pastActivities.isEmpty()) return 0
-        return pastActivities.count { activity ->
+        if (pastTrainingMeetings.isEmpty()) return 0
+        return pastTrainingMeetings.count { activity ->
             val record = getAttendance(activity.id, scoutId)
             record != null && record.attendanceStatus.isPresentOrLate
         }
     }
 
     /**
-     * نسبة حضور الشبل المئوية من إجمالي الأنشطة السابقة
+     * نسبة حضور الشبل المئوية من إجمالي الاجتماعات التدريبية السابقة
      */
     fun getScoutAttendancePercentage(scoutId: String): Double {
-        if (pastActivities.isEmpty()) return 0.0
+        if (pastTrainingMeetings.isEmpty()) return 0.0
         val attended = getScoutTotalAttendance(scoutId)
-        return (attended.toDouble() * 100.0 / pastActivities.size.toDouble())
+        return (attended.toDouble() * 100.0 / pastTrainingMeetings.size.toDouble())
     }
 
     /**
@@ -245,6 +247,10 @@ class GeneralReportsViewModel(
                     compareByDescending<Activity> { it.startDate }.thenByDescending { it.createdAt }
                 )
 
+                val pastTrainingMeetings = pastList
+                    .filter { it.activityType == ActivityType.TRAINING_MEETING }
+                    .sortedWith(compareBy<Activity> { it.startDate }.thenBy { it.createdAt })
+
                 val activeScoutIds = activeScouts.map { it.id }.toSet()
                 val attendanceGrouped = attendanceRecords
                     .filter { it.scoutId in activeScoutIds }
@@ -258,6 +264,7 @@ class GeneralReportsViewModel(
                     scouts = activeScouts,
                     pastActivities = pastAscending,
                     pastActivitiesDescending = pastDescending,
+                    pastTrainingMeetings = pastTrainingMeetings,
                     attendanceMap = attendanceGrouped,
                     errorMessage = null
                 )
@@ -442,7 +449,7 @@ class GeneralReportsViewModel(
             try {
                 val file = withContext(Dispatchers.IO) {
                     val attMap = state.scouts.associate { scout ->
-                        val scoutActMap = state.pastActivities.associate { act ->
+                        val scoutActMap = state.pastTrainingMeetings.associate { act ->
                             val record = state.getAttendance(act.id, scout.id)
                             act.id to (record?.attendanceStatus?.key ?: "")
                         }
@@ -450,7 +457,7 @@ class GeneralReportsViewModel(
                     }
                     PdfExporter.exportGeneralAttendancePdf(
                         scouts = state.scouts,
-                        activities = state.pastActivities,
+                        activities = state.pastTrainingMeetings,
                         attendanceMap = attMap,
                         context = context,
                         terms = currentTerms
