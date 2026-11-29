@@ -773,7 +773,8 @@ class BatchMOfflineTest {
             onAsyncFailure: ((Throwable) -> Unit)?,
             onServerResult: ((Result<Unit>) -> Unit)?,
             auditTransaction: FinanceTransaction?,
-            creditDelta: Int
+            creditDelta: Int,
+            auditTransactions: List<FinanceTransaction>
         ): Result<Unit> {
             onAsyncFailure?.let { capturedAsyncFailureCallbacks.add(it) }
             onServerResult?.invoke(Result.success(Unit))
@@ -784,6 +785,31 @@ class BatchMOfflineTest {
             scoutId: String,
             amountToRollback: Int,
             excludeActivityId: String?,
+            awaitServer: Boolean,
+            onAsyncFailure: ((Throwable) -> Unit)?,
+            onServerResult: ((Result<Unit>) -> Unit)?
+        ): Result<Unit> {
+            onAsyncFailure?.let { capturedAsyncFailureCallbacks.add(it) }
+            onServerResult?.invoke(Result.success(Unit))
+            return Result.success(Unit)
+        }
+
+        override suspend fun reversePaymentTransactionAtomically(
+            transaction: FinanceTransaction,
+            excludeActivityId: String?,
+            awaitServer: Boolean,
+            onAsyncFailure: ((Throwable) -> Unit)?,
+            onServerResult: ((Result<Unit>) -> Unit)?
+        ): Result<Unit> {
+            onAsyncFailure?.let { capturedAsyncFailureCallbacks.add(it) }
+            onServerResult?.invoke(Result.success(Unit))
+            return Result.success(Unit)
+        }
+
+        override suspend fun applyAdvancePaymentAtomically(
+            scoutId: String,
+            amount: Int,
+            transaction: FinanceTransaction,
             awaitServer: Boolean,
             onAsyncFailure: ((Throwable) -> Unit)?,
             onServerResult: ((Result<Unit>) -> Unit)?

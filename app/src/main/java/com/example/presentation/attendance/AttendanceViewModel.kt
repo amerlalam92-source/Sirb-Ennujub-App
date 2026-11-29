@@ -1341,9 +1341,6 @@ class AttendanceViewModel(
             return Result.success(Unit)
         }
         val label = scoutName.ifBlank { queueItem?.scout?.fullName ?: scoutId }
-        val updateTxFailure = queueItem?.let {
-            makeAsyncFailureHandler(it, "تعذر تحديث سجل المعاملة السابقة للشبل $label")
-        }
         val trackedDeferreds = mutableListOf<CompletableDeferred<Result<Unit>>>()
         return try {
             val existingTxs = financeRepository.observeAllTransactions().first()
@@ -1357,104 +1354,48 @@ class AttendanceViewModel(
 
             for (tx in existingTxs) {
                 if (tx.isRolledBack) continue
+                if (tx.type != FinanceTransactionType.DEBT_PAYMENT &&
+                    tx.type != FinanceTransactionType.ADVANCE_PAYMENT
+                ) continue
                 val rollbackStepKey = RollbackTxStepKey(key, snapshot, tx.id)
-                when (tx.type) {
-                    FinanceTransactionType.DEBT_PAYMENT -> {
-                        if (tx.amount > 0 && rollbackStepKey !in completedRollbackTxSteps) {
-                            // FieldValue.increment ليس متكرر الأثر (non-idempotent): نسجل علامة الإرسال قبل عودة الاستدعاء،
-                            // ولا تُحذف إلا عند فشل متزامن قبل الإرسال أو رفض غير مؤقت من الخادم (لأن المهلة أو UNAVAILABLE تبقي الكتابة في الكاش المحلي).
-                            completedRollbackTxSteps.add(rollbackStepKey)
-                            val rollbackFailure = queueItem?.let {
-                                makeAsyncFailureHandler(
-                                    item = it,
-                                    description = "تعذر التراجع عن سداد ديون الشبل $label",
-                                    onNonTransient = {
-                                        completedRollbackTxSteps.remove(rollbackStepKey)
-                                        completedReverseStep.remove(key)
-                                    }
-                                )
-                            }
-                            val rollbackDeferred = CompletableDeferred<Result<Unit>>().also { trackedDeferreds.add(it) }
-                            trackServerConfirmation(rollbackDeferred, collectServerConfirmation)
-                            val rollbackResult = financeRepository.rollbackScoutDebts(
-                                scoutId = scoutId,
-                                amountToRollback = tx.amount,
-                                excludeActivityId = activityId,
-                                awaitServer = false,
-                                onAsyncFailure = rollbackFailure,
-                                onServerResult = { res ->
-                                    if (res.isFailure && !isRecoverableOfflineOrTransient(res.exceptionOrNull())) {
-                                        completedRollbackTxSteps.remove(rollbackStepKey)
-                                        completedReverseStep.remove(key)
-                                    }
-                                    rollbackDeferred.complete(res)
-                                }
-                            )
-                            if (rollbackResult.isFailure) {
-                                completedRollbackTxSteps.remove(rollbackStepKey)
-                                if (!rollbackDeferred.isCompleted) {
-                                    rollbackDeferred.complete(rollbackResult)
-                                }
-                                return Result.failure(
-                                    Exception("فشل التراجع عن الدفعات السابقة. يرجى المحاولة مرة أخرى.")
-                                )
-                            }
+                if (rollbackStepKey in completedRollbackTxSteps) continue
+
+                // FieldValue.increment ليس متكرر الأثر (non-idempotent): يتم عكس الاشتراكات أو خصم الرصيد
+                // مع وسم المعاملة (isRolledBack = true) في WriteBatch واحد دون اتصال، ولا يُحذف الوسم
+                // إلا عند فشل متزامن قبل الإرسال أو رفض غير مؤقت من الخادم.
+                completedRollbackTxSteps.add(rollbackStepKey)
+                val reverseFailure = queueItem?.let {
+                    makeAsyncFailureHandler(
+                        item = it,
+                        description = "تعذر التراجع عن الدفعة السابقة للشبل $label",
+                        onNonTransient = {
+                            completedRollbackTxSteps.remove(rollbackStepKey)
+                            completedReverseStep.remove(key)
+                            scoutsWithReversibleTxs.add(key)
                         }
-                    }
-                    FinanceTransactionType.ADVANCE_PAYMENT -> {
-                        if (tx.amount > 0 && rollbackStepKey !in completedRollbackTxSteps) {
-                            // حراسة عدم تكرار خصم الرصيد المقدم بالطريقة نفسها: لا يُعاد الإرسال بعد المهلة أو UNAVAILABLE.
-                            completedRollbackTxSteps.add(rollbackStepKey)
-                            val deductFailure = queueItem?.let {
-                                makeAsyncFailureHandler(
-                                    item = it,
-                                    description = "تعذر خصم الرصيد المقدم للشبل $label",
-                                    onNonTransient = {
-                                        completedRollbackTxSteps.remove(rollbackStepKey)
-                                        completedReverseStep.remove(key)
-                                    }
-                                )
-                            }
-                            val deductDeferred = CompletableDeferred<Result<Unit>>().also { trackedDeferreds.add(it) }
-                            trackServerConfirmation(deductDeferred, collectServerConfirmation)
-                            val deductResult = scoutRepository.deductCreditFromScout(
-                                scoutId = scoutId,
-                                amount = tx.amount,
-                                awaitServer = false,
-                                onAsyncFailure = deductFailure,
-                                onServerResult = { res ->
-                                    if (res.isFailure && !isRecoverableOfflineOrTransient(res.exceptionOrNull())) {
-                                        completedRollbackTxSteps.remove(rollbackStepKey)
-                                        completedReverseStep.remove(key)
-                                    }
-                                    deductDeferred.complete(res)
-                                }
-                            )
-                            if (deductResult.isFailure) {
-                                completedRollbackTxSteps.remove(rollbackStepKey)
-                                if (!deductDeferred.isCompleted) {
-                                    deductDeferred.complete(deductResult)
-                                }
-                                return Result.failure(
-                                    Exception("فشل التراجع عن الدفعات السابقة. يرجى المحاولة مرة أخرى.")
-                                )
-                            }
-                        }
-                    }
-                    else -> Unit
+                    )
                 }
-                val auditDeferred = CompletableDeferred<Result<Unit>>().also { trackedDeferreds.add(it) }
-                trackServerConfirmation(auditDeferred, collectServerConfirmation)
-                val auditResult = financeRepository.updateTransaction(
-                    tx = tx.copy(isRolledBack = true),
+                val reverseDeferred = CompletableDeferred<Result<Unit>>().also { trackedDeferreds.add(it) }
+                trackServerConfirmation(reverseDeferred, collectServerConfirmation)
+                val reverseResult = financeRepository.reversePaymentTransactionAtomically(
+                    transaction = tx,
+                    excludeActivityId = activityId,
                     awaitServer = false,
-                    onAsyncFailure = updateTxFailure,
-                    onServerResult = { res -> auditDeferred.complete(res) }
+                    onAsyncFailure = reverseFailure,
+                    onServerResult = { res ->
+                        if (res.isFailure && !isRecoverableOfflineOrTransient(res.exceptionOrNull())) {
+                            completedRollbackTxSteps.remove(rollbackStepKey)
+                            completedReverseStep.remove(key)
+                            scoutsWithReversibleTxs.add(key)
+                        }
+                        reverseDeferred.complete(res)
+                    }
                 )
-                if (!auditDeferred.isCompleted && auditResult.isFailure) {
-                    auditDeferred.complete(auditResult)
-                }
-                if (auditResult.isFailure) {
+                if (reverseResult.isFailure) {
+                    completedRollbackTxSteps.remove(rollbackStepKey)
+                    if (!reverseDeferred.isCompleted) {
+                        reverseDeferred.complete(reverseResult)
+                    }
                     return Result.failure(
                         Exception("فشل التراجع عن الدفعات السابقة. يرجى المحاولة مرة أخرى.")
                     )
@@ -1526,12 +1467,15 @@ class AttendanceViewModel(
                 onNonTransient = { completedAddCreditStep.remove(key) }
             )
         }
-        val upsertAdvanceTxFailure = queueItem?.let {
-            makeAsyncFailureHandler(it, "تعذر حفظ معاملة الدفعة المقدمة للشبل ${scout.fullName}")
-        }
 
         val trackedDeferreds = mutableListOf<CompletableDeferred<Result<Unit>>>()
         return try {
+            // ملاحظة حول نافذة الحفظ ثلاثية الخطوات دون اتصال:
+            // (1) reverseOldPayments -> (2) upsertSubscription -> (3) payScoutDebts أو applyAdvancePaymentAtomically.
+            // كل خطوة أصبحت ذرية داخلياً (WriteBatch واحد أو دمج غير قابل للكتابة الفوقية) ومحمية بوسوم عدم التكرار،
+            // ولا تتقاطع مستنداتها (الاشتراكات السابقة مقابل اشتراك اليوم مقابل معاملة الدفعة المقدمة + رصيد الشبل)،
+            // ويعيد طابور العامل تلقائياً تنفيذ الخطوة المتبقية فقط عند أي فشل متزامن قبل الإرسال.
+
             // 1. عكس معاملات سداد الديون والرصيد المقدم السابقة لتفادي الازدواجية عند التعديل أو الحذف
             if (completedReverseStep[key] != snapshot) {
                 val reverseResult = reverseOldPayments(
@@ -1553,7 +1497,7 @@ class AttendanceViewModel(
                 completedAddCreditStep.remove(key)
             }
 
-            // 2. تحديث اشتراك النشاط الحالي أولاً (يستخدم FieldValue.increment عند تغيّر المدفوع)
+            // 2. تحديث اشتراك النشاط الحالي أولاً (يستخدم FieldValue.increment عند تغيّر المدفوع أو الدمج عند الإنشاء)
             if (completedUpsertSubStep[key] != snapshot) {
                 // تسجيل علامة الإرسال قبل الاستدعاء لأن التحديث التزايدي غير قابل للتكرار الآمن بعد المهلة أو UNAVAILABLE
                 completedUpsertSubStep[key] = snapshot
@@ -1595,7 +1539,7 @@ class AttendanceViewModel(
                 }
             }
 
-            // 3. تطبيق سداد الديون السابقة + معاملة DEBT_PAYMENT (+ الرصيد المقدم إن وجد) في WriteBatch واحد دون اتصال
+            // 3. تطبيق سداد الديون السابقة + معاملة DEBT_PAYMENT (+ معاملة ADVANCE_PAYMENT والرصيد المقدم إن وجدا) في WriteBatch واحد دون اتصال
             if (prevPaid > 0) {
                 scoutsWithReversibleTxs.add(key)
                 if (completedPayDebtStep[key] != snapshot) {
@@ -1619,6 +1563,21 @@ class AttendanceViewModel(
                         unitId = activity.unitId,
                         isRolledBack = false
                     )
+                    val advanceTx = if (overpaymentCredit > 0) {
+                        val advanceTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.ADVANCE_PAYMENT.key}"
+                        FinanceTransaction(
+                            id = advanceTxId,
+                            type = FinanceTransactionType.ADVANCE_PAYMENT,
+                            amount = overpaymentCredit,
+                            date = activity.startDate,
+                            description = "دفعة مقدمة (رصيد)",
+                            source = scout.fullName,
+                            scoutId = scout.id,
+                            relatedActivityId = activity.id,
+                            unitId = activity.unitId,
+                            isRolledBack = false
+                        )
+                    } else null
                     val payDebtDeferred = CompletableDeferred<Result<Unit>>().also { trackedDeferreds.add(it) }
                     trackServerConfirmation(payDebtDeferred, collectServerConfirmation)
                     val payDebtResult = financeRepository.payScoutDebts(
@@ -1636,7 +1595,8 @@ class AttendanceViewModel(
                             payDebtDeferred.complete(res)
                         },
                         auditTransaction = debtTx,
-                        creditDelta = overpaymentCredit
+                        creditDelta = overpaymentCredit,
+                        auditTransactions = listOfNotNull(debtTx, advanceTx)
                     )
                     if (payDebtResult.isFailure) {
                         completedPayDebtStep.remove(key)
@@ -1650,19 +1610,31 @@ class AttendanceViewModel(
                         return Result.failure(err)
                     }
                 }
-            }
-
-            // 4. تطبيق الدفعة المقدمة (الرصيد المقدم) إذا لم تُدمج مع سداد الديون، وحفظ معاملة ADVANCE_PAYMENT
-            if (overpaymentCredit > 0) {
+            } else if (overpaymentCredit > 0) {
+                // 4. تطبيق الدفعة المقدمة (زيادة الرصيد + معاملة ADVANCE_PAYMENT) في WriteBatch واحد دون اتصال
                 scoutsWithReversibleTxs.add(key)
-                if (prevPaid <= 0 && completedAddCreditStep[key] != snapshot) {
+                if (completedAddCreditStep[key] != snapshot) {
                     // تسجيل علامة الإرسال قبل عودة الاستدعاء لمنع مضاعفة زيادة الرصيد بعد المهلة أو UNAVAILABLE
                     completedAddCreditStep[key] = snapshot
+                    val advanceTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.ADVANCE_PAYMENT.key}"
+                    val advanceTx = FinanceTransaction(
+                        id = advanceTxId,
+                        type = FinanceTransactionType.ADVANCE_PAYMENT,
+                        amount = overpaymentCredit,
+                        date = activity.startDate,
+                        description = "دفعة مقدمة (رصيد)",
+                        source = scout.fullName,
+                        scoutId = scout.id,
+                        relatedActivityId = activity.id,
+                        unitId = activity.unitId,
+                        isRolledBack = false
+                    )
                     val addCreditDeferred = CompletableDeferred<Result<Unit>>().also { trackedDeferreds.add(it) }
                     trackServerConfirmation(addCreditDeferred, collectServerConfirmation)
-                    val addCreditResult = scoutRepository.addCreditToScout(
+                    val addCreditResult = financeRepository.applyAdvancePaymentAtomically(
                         scoutId = scout.id,
                         amount = overpaymentCredit,
+                        transaction = advanceTx,
                         awaitServer = false,
                         onAsyncFailure = addCreditFailure,
                         onServerResult = { res ->
@@ -1677,37 +1649,9 @@ class AttendanceViewModel(
                         if (!addCreditDeferred.isCompleted) {
                             addCreditDeferred.complete(addCreditResult)
                         }
-                        val err = addCreditResult.exceptionOrNull() ?: Exception("فشل تحديث الرصيد المقدم")
+                        val err = addCreditResult.exceptionOrNull() ?: Exception("فشل حفظ الدفعة المقدمة")
                         return Result.failure(err)
                     }
-                }
-                val advanceTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.ADVANCE_PAYMENT.key}"
-                val advanceTx = FinanceTransaction(
-                    id = advanceTxId,
-                    type = FinanceTransactionType.ADVANCE_PAYMENT,
-                    amount = overpaymentCredit,
-                    date = activity.startDate,
-                    description = "دفعة مقدمة (رصيد)",
-                    source = scout.fullName,
-                    scoutId = scout.id,
-                    relatedActivityId = activity.id,
-                    unitId = activity.unitId,
-                    isRolledBack = false
-                )
-                val advanceTxDeferred = CompletableDeferred<Result<Unit>>().also { trackedDeferreds.add(it) }
-                trackServerConfirmation(advanceTxDeferred, collectServerConfirmation)
-                val advanceTxResult = financeRepository.upsertTransaction(
-                    transaction = advanceTx,
-                    awaitServer = false,
-                    onAsyncFailure = upsertAdvanceTxFailure,
-                    onServerResult = { res -> advanceTxDeferred.complete(res) }
-                )
-                if (!advanceTxDeferred.isCompleted && advanceTxResult.isFailure) {
-                    advanceTxDeferred.complete(advanceTxResult)
-                }
-                if (advanceTxResult.isFailure) {
-                    val err = advanceTxResult.exceptionOrNull() ?: Exception("فشل حفظ معاملة الدفعة المقدمة")
-                    return Result.failure(err)
                 }
             }
 

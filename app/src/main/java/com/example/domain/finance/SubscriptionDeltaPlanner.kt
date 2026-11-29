@@ -78,15 +78,15 @@ object OfflineDebtPaymentBatchPlanner {
 
     fun planBatches(
         subscriptionDeltas: List<SubscriptionPaidDelta>,
-        auditTransaction: FinanceTransaction?,
+        auditTransactions: List<FinanceTransaction>,
         scoutId: String,
         creditDelta: Int,
         maxWritesPerBatch: Int = MAX_BATCH_WRITES
     ): List<List<OfflineDebtBatchOp>> {
         val safeLimit = maxWritesPerBatch.coerceAtLeast(1)
         val fixedOps = buildList {
-            if (auditTransaction != null) {
-                add(OfflineDebtBatchOp.AuditTransactionSet(auditTransaction))
+            auditTransactions.forEach { tx ->
+                add(OfflineDebtBatchOp.AuditTransactionSet(tx))
             }
             if (creditDelta != 0 && scoutId.isNotBlank()) {
                 add(OfflineDebtBatchOp.ScoutCreditIncrement(scoutId, creditDelta))
@@ -102,6 +102,81 @@ object OfflineDebtPaymentBatchPlanner {
         val remainingSubs = subOps.drop(firstBatchSubCapacity)
 
         val batches = mutableListOf<List<OfflineDebtBatchOp>>()
+        if (firstBatchSubs.size + fixedOps.size <= safeLimit) {
+            batches.add(firstBatchSubs + fixedOps)
+        } else {
+            // If fixedOps alone exceed safeLimit, keep fixed ops together in leading batches first.
+            batches.addAll(fixedOps.chunked(safeLimit))
+        }
+        if (remainingSubs.isNotEmpty()) {
+            batches.addAll(remainingSubs.chunked(safeLimit))
+        }
+        return batches
+    }
+
+    fun planBatches(
+        subscriptionDeltas: List<SubscriptionPaidDelta>,
+        auditTransaction: FinanceTransaction?,
+        scoutId: String,
+        creditDelta: Int,
+        maxWritesPerBatch: Int = MAX_BATCH_WRITES
+    ): List<List<OfflineDebtBatchOp>> = planBatches(
+        subscriptionDeltas = subscriptionDeltas,
+        auditTransactions = listOfNotNull(auditTransaction),
+        scoutId = scoutId,
+        creditDelta = creditDelta,
+        maxWritesPerBatch = maxWritesPerBatch
+    )
+}
+
+/**
+ * عملية فردية ضمن دفعة التراجع الذري عن معاملة دفع دون اتصال
+ */
+sealed interface OfflineReversalBatchOp {
+    data class SubscriptionIncrement(val delta: SubscriptionPaidDelta) : OfflineReversalBatchOp
+    data class ScoutCreditIncrement(val scoutId: String, val delta: Int) : OfflineReversalBatchOp
+    data class TransactionMarkRolledBackUpdate(val transactionId: String, val updatedAt: Long) : OfflineReversalBatchOp
+}
+
+/**
+ * تقسيم عمليات التراجع عن الدفع (تعديل الاشتراكات أو خصم الرصيد المقدم + وسم المعاملة كـ isRolledBack)
+ * في دفعات تحترم حد الـ 500 عملية، مع ضمان بقاء وسم المعاملة وتعديل الرصيد في الدفعة الأولى.
+ */
+object OfflineReversalBatchPlanner {
+    const val MAX_BATCH_WRITES = OfflineDebtPaymentBatchPlanner.MAX_BATCH_WRITES
+
+    fun computeAdvanceReversalCreditDelta(
+        transactionAmount: Int,
+        cachedCreditBalance: Int
+    ): Int {
+        if (transactionAmount <= 0 || cachedCreditBalance <= 0) return 0
+        return -minOf(transactionAmount, cachedCreditBalance)
+    }
+
+    fun planBatches(
+        transactionId: String,
+        updatedAt: Long,
+        subscriptionDeltas: List<SubscriptionPaidDelta> = emptyList(),
+        scoutId: String = "",
+        creditDelta: Int = 0,
+        maxWritesPerBatch: Int = MAX_BATCH_WRITES
+    ): List<List<OfflineReversalBatchOp>> {
+        if (transactionId.isBlank()) return emptyList()
+        val safeLimit = maxWritesPerBatch.coerceAtLeast(1)
+        val fixedOps = buildList {
+            if (creditDelta != 0 && scoutId.isNotBlank()) {
+                add(OfflineReversalBatchOp.ScoutCreditIncrement(scoutId, creditDelta))
+            }
+            add(OfflineReversalBatchOp.TransactionMarkRolledBackUpdate(transactionId, updatedAt))
+        }
+        val subOps = subscriptionDeltas.map { OfflineReversalBatchOp.SubscriptionIncrement(it) }
+        if (subOps.isEmpty()) return fixedOps.chunked(safeLimit)
+
+        val firstBatchSubCapacity = (safeLimit - fixedOps.size).coerceAtLeast(0)
+        val firstBatchSubs = subOps.take(firstBatchSubCapacity)
+        val remainingSubs = subOps.drop(firstBatchSubCapacity)
+
+        val batches = mutableListOf<List<OfflineReversalBatchOp>>()
         if (firstBatchSubs.size + fixedOps.size <= safeLimit) {
             batches.add(firstBatchSubs + fixedOps)
         } else {

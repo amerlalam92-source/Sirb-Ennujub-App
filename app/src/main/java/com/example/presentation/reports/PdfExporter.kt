@@ -4649,19 +4649,14 @@ object PdfExporter {
                     }
                     for (act in activityChunk) {
                         rowX -= actColWidth
-                        val status = attendanceMap[scout.id]?.get(act.id).orEmpty()
-                        val (label, textColor) = when (status.trim().lowercase(Locale.ROOT)) {
-                            AttendanceStatus.PRESENT.key, AttendanceStatus.PRESENT.arabicLabel ->
-                                "حاضر" to Color.rgb(46, 125, 50) // Green
-                            AttendanceStatus.LATE.key, AttendanceStatus.LATE.arabicLabel ->
-                                "متأخر" to Color.rgb(245, 124, 0) // Orange
-                            AttendanceStatus.VERY_LATE.key, AttendanceStatus.VERY_LATE.arabicLabel ->
-                                "متأخر جداً" to Color.rgb(230, 74, 25) // Deep Orange
-                            AttendanceStatus.ABSENT_EXCUSED.key, AttendanceStatus.ABSENT_EXCUSED.arabicLabel ->
-                                "غائب بعذر" to Color.rgb(251, 140, 0) // Amber
-                            AttendanceStatus.ABSENT_UNEXCUSED.key, AttendanceStatus.ABSENT_UNEXCUSED.arabicLabel ->
-                                "غائب بدون عذر" to Color.rgb(211, 47, 47) // Red
-                            else -> "—" to Color.GRAY
+                        val status = attendanceMap[scout.id]?.get(act.id)
+                        val (label, textColor) = when (AttendanceStatus.fromKeyOrLabelOrNull(status)) {
+                            AttendanceStatus.PRESENT -> "حاضر" to Color.rgb(46, 125, 50) // Green
+                            AttendanceStatus.LATE -> "متأخر" to Color.rgb(245, 124, 0) // Orange
+                            AttendanceStatus.VERY_LATE -> "متأخر جداً" to Color.rgb(230, 74, 25) // Deep Orange
+                            AttendanceStatus.ABSENT_EXCUSED -> "غائب بعذر" to Color.rgb(251, 140, 0) // Amber
+                            AttendanceStatus.ABSENT_UNEXCUSED -> "غائب بدون عذر" to Color.rgb(211, 47, 47) // Red
+                            null -> "—" to Color.GRAY
                         }
                         statusPaint.color = textColor
                         canvas.drawText(label, rowX + actColWidth / 2f, currentY + 16f, statusPaint)
@@ -4670,10 +4665,10 @@ object PdfExporter {
 
                     // حساب الحضور الكلي والنسبة
                     val scoutMap = attendanceMap[scout.id].orEmpty()
-                    val totalAttended = filteredActivities.count { act ->
-                        val st = scoutMap[act.id].orEmpty()
-                        st.contains("present", true) || st.contains("late", true) || st.contains("حاضر") || st.contains("متأخر")
-                    }
+                    val totalAttended = countAttendedActivitiesForReport(
+                        activityIds = filteredActivities.map { it.id },
+                        scoutAttendanceByActivity = scoutMap
+                    )
                     val pct = if (filteredActivities.isNotEmpty()) (totalAttended.toDouble() * 100.0 / filteredActivities.size) else 0.0
 
                     // 3) المجموع
@@ -6489,6 +6484,23 @@ object PdfExporter {
         }
         pdfDocument.close()
         return file
+    }
+
+    internal fun isAttendedStatusForReport(rawStatus: String?): Boolean {
+        return AttendanceStatus.fromKeyOrLabelOrNull(rawStatus)?.isPresentOrLate == true
+    }
+
+    internal fun generalAttendanceCellLabel(rawStatus: String?): String {
+        return AttendanceStatus.fromKeyOrLabelOrNull(rawStatus)?.arabicLabel ?: "—"
+    }
+
+    internal fun countAttendedActivitiesForReport(
+        activityIds: List<String>,
+        scoutAttendanceByActivity: Map<String, String>
+    ): Int {
+        return activityIds.count { activityId ->
+            isAttendedStatusForReport(scoutAttendanceByActivity[activityId])
+        }
     }
 }
 

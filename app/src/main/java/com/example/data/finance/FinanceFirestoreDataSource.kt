@@ -97,6 +97,29 @@ class FinanceFirestoreDataSource(
             }
             return map
         }
+
+        internal fun buildNewSubscriptionMergeMap(
+            prepared: FinanceSubscription,
+            incrementFactory: (Long) -> Any = FieldValue::increment
+        ): Map<String, Any?> {
+            return hashMapOf(
+                "id" to prepared.id,
+                "scoutId" to prepared.scoutId,
+                "scoutFullName" to prepared.scoutFullName,
+                "activityId" to prepared.activityId,
+                "activityTitle" to prepared.activityTitle,
+                "activityDate" to prepared.activityDate,
+                "attendanceStatus" to prepared.attendanceStatus.key,
+                "requiredAmount" to prepared.requiredAmount,
+                "paidAmount" to incrementFactory(prepared.paidAmount.toLong()),
+                "notes" to prepared.notes,
+                "unitId" to prepared.unitId,
+                "recordedAt" to prepared.recordedAt,
+                "recordedBy" to prepared.recordedBy,
+                "recordedByName" to prepared.recordedByName,
+                "updatedAt" to prepared.updatedAt
+            )
+        }
     }
 
     private val transactionsCollection

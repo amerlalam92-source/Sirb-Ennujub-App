@@ -415,85 +415,13 @@ class AttendanceRepositoryImpl(
             dataSource.observePointsSettings()
         ) { records, activitiesList, settings ->
             try {
-
-                val trainingActivitiesMap = activitiesList
-                    .filter { it.type == ActivityType.TRAINING_MEETING.key || it.activityType == ActivityType.TRAINING_MEETING }
-                    .associateBy { it.id }
-
-                var present = 0
-                var late = 0
-                var veryLate = 0
-                var excused = 0
-                var unexcused = 0
-                var totalPoints = 0
-                val missed = mutableListOf<ActivitySummary>()
-
-                for (record in records) {
-                    val act = trainingActivitiesMap[record.activityId] ?: continue
-                    when (record.status) {
-                        "present" -> {
-                            present++
-                            totalPoints += settings.presentPoints
-                        }
-                        "late" -> {
-                            late++
-                            totalPoints += settings.latePoints
-                        }
-                        "very_late" -> {
-                            veryLate++
-                            totalPoints += settings.veryLatePoints
-                        }
-                        "absent_excused" -> {
-                            excused++
-                            totalPoints += settings.absentExcusedPoints
-                            missed.add(
-                                ActivitySummary(
-                                    activityId = record.activityId,
-                                    title = act.title.ifBlank { "اجتماع تدريبي" },
-                                    date = if (record.activityDate > 0) record.activityDate else act.startDate,
-                                    status = AttendanceStatus.ABSENT_EXCUSED
-                                )
-                            )
-                        }
-                        "absent_unexcused" -> {
-                            unexcused++
-                            totalPoints += settings.absentUnexcusedPoints
-                            missed.add(
-                                ActivitySummary(
-                                    activityId = record.activityId,
-                                    title = act.title.ifBlank { "اجتماع تدريبي" },
-                                    date = if (record.activityDate > 0) record.activityDate else act.startDate,
-                                    status = AttendanceStatus.ABSENT_UNEXCUSED
-                                )
-                            )
-                        }
-                        else -> {
-                            Log.w("StatsError", "Unknown status '${record.status}' for scout $scoutId in activity ${record.activityId}")
-                        }
+                aggregateScoutStatistics(
+                    records = records,
+                    activitiesList = activitiesList,
+                    settings = settings,
+                    onUnknownStatus = { record ->
+                        Log.w("StatsError", "Unknown status '${record.status}' for scout $scoutId in activity ${record.activityId}")
                     }
-                }
-
-                val total = present + late + veryLate + excused + unexcused
-                val attended = present + late + veryLate
-                val percentage = if (total > 0) {
-                    (attended.toDouble() / total.toDouble()) * 100.0
-                } else {
-                    0.0
-                }
-
-                // ترتيب الأنشطة الفائتة من الأحدث إلى الأقدم
-                missed.sortByDescending { it.date }
-
-                ScoutStatistics(
-                    totalActivities = total,
-                    presentCount = present,
-                    lateCount = late,
-                    veryLateCount = veryLate,
-                    absentExcusedCount = excused,
-                    absentUnexcusedCount = unexcused,
-                    attendancePercentage = percentage,
-                    totalPoints = totalPoints,
-                    missedActivities = missed
                 )
             } catch (e: Exception) {
                 Log.e("StatsError", "Failed to compute scout statistics for scout: $scoutId", e)
@@ -509,6 +437,100 @@ class AttendanceRepositoryImpl(
                     missedActivities = emptyList()
                 )
             }
+        }
+    }
+
+    companion object {
+        /**
+         * تجميع إحصائيات الشبل التراكمية عبر جميع الاجتماعات التدريبية التاريخية (كل المواسم دون حد زمني).
+         * ملاحظة: يختلف هذا عن "تقرير الحضور الشامل" في GeneralReportsViewModel الذي يقيد الحساب
+         * بالسنة الكشفية الحالية فقط (من 1 سبتمبر بتوقيت Africa/Algiers عبر AttendanceRepository.defaultScoutingYearStart()).
+         */
+        internal fun aggregateScoutStatistics(
+            records: List<Attendance>,
+            activitiesList: List<Activity>,
+            settings: AttendancePointsSettings,
+            onUnknownStatus: ((Attendance) -> Unit)? = null
+        ): ScoutStatistics {
+            val trainingActivitiesMap = activitiesList
+                .filter { it.type == ActivityType.TRAINING_MEETING.key || it.activityType == ActivityType.TRAINING_MEETING }
+                .associateBy { it.id }
+
+            var present = 0
+            var late = 0
+            var veryLate = 0
+            var excused = 0
+            var unexcused = 0
+            var totalPoints = 0
+            val missed = mutableListOf<ActivitySummary>()
+
+            for (record in records) {
+                val act = trainingActivitiesMap[record.activityId] ?: continue
+                when (record.status) {
+                    "present" -> {
+                        present++
+                        totalPoints += settings.presentPoints
+                    }
+                    "late" -> {
+                        late++
+                        totalPoints += settings.latePoints
+                    }
+                    "very_late" -> {
+                        veryLate++
+                        totalPoints += settings.veryLatePoints
+                    }
+                    "absent_excused" -> {
+                        excused++
+                        totalPoints += settings.absentExcusedPoints
+                        missed.add(
+                            ActivitySummary(
+                                activityId = record.activityId,
+                                title = act.title.ifBlank { "اجتماع تدريبي" },
+                                date = if (record.activityDate > 0) record.activityDate else act.startDate,
+                                status = AttendanceStatus.ABSENT_EXCUSED
+                            )
+                        )
+                    }
+                    "absent_unexcused" -> {
+                        unexcused++
+                        totalPoints += settings.absentUnexcusedPoints
+                        missed.add(
+                            ActivitySummary(
+                                activityId = record.activityId,
+                                title = act.title.ifBlank { "اجتماع تدريبي" },
+                                date = if (record.activityDate > 0) record.activityDate else act.startDate,
+                                status = AttendanceStatus.ABSENT_UNEXCUSED
+                            )
+                        )
+                    }
+                    else -> {
+                        onUnknownStatus?.invoke(record)
+                    }
+                }
+            }
+
+            val total = present + late + veryLate + excused + unexcused
+            val attended = present + late + veryLate
+            val percentage = if (total > 0) {
+                (attended.toDouble() / total.toDouble()) * 100.0
+            } else {
+                0.0
+            }
+
+            // ترتيب الأنشطة الفائتة من الأحدث إلى الأقدم
+            missed.sortByDescending { it.date }
+
+            return ScoutStatistics(
+                totalActivities = total,
+                presentCount = present,
+                lateCount = late,
+                veryLateCount = veryLate,
+                absentExcusedCount = excused,
+                absentUnexcusedCount = unexcused,
+                attendancePercentage = percentage,
+                totalPoints = totalPoints,
+                missedActivities = missed
+            )
         }
     }
 

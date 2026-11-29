@@ -550,32 +550,58 @@ class BatchNOfflineTest {
             assertEquals(1, financeUnavailableRepo.upsertSubCalls.get())
             assertEquals(1, financeUnavailableRepo.payDebtsCalls.get())
 
-            // Case 2b: When step 4 (ADVANCE_PAYMENT tx) fails synchronously after increment steps already dispatched,
-            // automatic worker retry re-runs ONLY step 4 without ever re-dispatching upsertSubscription or payScoutDebts!
-            val financeRetryStep4Repo = TrackingFinanceRepository(listOf(oldDebt), requiredAmount = 20).apply {
-                failNextAdvanceTxCalls = 1
-            }
-            val vmRetryStep4 = createAttendanceVm(
+            // Case 2b: In Batch Q, when prevPaid > 0 && credit > 0, ADVANCE_PAYMENT is merged into payScoutDebts's WriteBatch
+            // (no separate upsertTransaction call). When prevPaid <= 0 && credit > 0, applyAdvancePaymentAtomically fails & retries
+            // without re-dispatching upsertSubscription!
+            val financeMergedRepo = TrackingFinanceRepository(listOf(oldDebt), requiredAmount = 20)
+            val vmMerged = createAttendanceVm(
                 activities = listOf(activity),
                 scouts = listOf(scout, scout2),
-                financeRepo = financeRetryStep4Repo
+                financeRepo = financeMergedRepo
             )
-            vmRetryStep4.initAttendanceEntry("act1")
+            vmMerged.initAttendanceEntry("act1")
             advanceUntilIdle()
-            vmRetryStep4.onSelectStatus(AttendanceStatus.PRESENT)
+            vmMerged.onSelectStatus(AttendanceStatus.PRESENT)
             runCurrent()
-            vmRetryStep4.onTotalPaidChanged("70")
+            vmMerged.onTotalPaidChanged("70")
             runCurrent()
-            vmRetryStep4.onNext {}
+            vmMerged.onNext {}
             advanceUntilIdle()
 
-            var retryStep4Outcome: FinishOutcome? = null
-            vmRetryStep4.onFinishClicked(definitelyOffline = false) { retryStep4Outcome = it }
+            var mergedOutcome: FinishOutcome? = null
+            vmMerged.onFinishClicked(definitelyOffline = false) { mergedOutcome = it }
             advanceUntilIdle()
-            assertEquals(FinishOutcome.CONFIRMED, retryStep4Outcome)
-            assertEquals(1, financeRetryStep4Repo.upsertSubCalls.get())
-            assertEquals(1, financeRetryStep4Repo.payDebtsCalls.get())
-            assertEquals(2, financeRetryStep4Repo.advanceTxCalls.get())
+            assertEquals(FinishOutcome.CONFIRMED, mergedOutcome)
+            assertEquals(1, financeMergedRepo.upsertSubCalls.get())
+            assertEquals(1, financeMergedRepo.payDebtsCalls.get())
+            assertEquals(0, financeMergedRepo.advanceTxCalls.get())
+            assertEquals(2, financeMergedRepo.lastAuditTransactions.size)
+
+            // And when prevPaid <= 0 && credit > 0, synchronous failure on applyAdvancePaymentAtomically retries ONLY that step!
+            val financeRetryAdvanceRepo = TrackingFinanceRepository(emptyList(), requiredAmount = 20).apply {
+                failNextApplyAdvanceCalls = 1
+            }
+            val vmRetryAdvance = createAttendanceVm(
+                activities = listOf(activity),
+                scouts = listOf(scout, scout2),
+                financeRepo = financeRetryAdvanceRepo
+            )
+            vmRetryAdvance.initAttendanceEntry("act1")
+            advanceUntilIdle()
+            vmRetryAdvance.onSelectStatus(AttendanceStatus.PRESENT)
+            runCurrent()
+            vmRetryAdvance.onTotalPaidChanged("50")
+            runCurrent()
+            vmRetryAdvance.onNext {}
+            advanceUntilIdle()
+
+            var retryAdvanceOutcome: FinishOutcome? = null
+            vmRetryAdvance.onFinishClicked(definitelyOffline = false) { retryAdvanceOutcome = it }
+            advanceUntilIdle()
+            assertEquals(FinishOutcome.CONFIRMED, retryAdvanceOutcome)
+            assertEquals(1, financeRetryAdvanceRepo.upsertSubCalls.get())
+            assertEquals(2, financeRetryAdvanceRepo.applyAdvanceCalls.get())
+            assertEquals(0, financeRetryAdvanceRepo.advanceTxCalls.get())
 
             // Case 3: Real PERMISSION_DENIED rejection on payScoutDebts clears marker so retryFailedSaves DOES re-dispatch payScoutDebts
             // while keeping completed upsertSubscription intact (1 call)
@@ -1009,12 +1035,16 @@ class BatchNOfflineTest {
         private val txFlow = MutableStateFlow<List<FinanceTransaction>>(emptyList())
         var deferServerCallbacks: Boolean = false
         var failNextAdvanceTxCalls: Int = 0
+        var failNextApplyAdvanceCalls: Int = 0
         val upsertSubCalls = AtomicInteger(0)
         val payDebtsCalls = AtomicInteger(0)
         val advanceTxCalls = AtomicInteger(0)
+        val applyAdvanceCalls = AtomicInteger(0)
+        val reverseAtomicallyCalls = AtomicInteger(0)
         val pendingSubCallbacks = CopyOnWriteArrayList<(Result<Unit>) -> Unit>()
         val pendingPayDebtCallbacks = CopyOnWriteArrayList<(Result<Unit>) -> Unit>()
         var lastAuditTx: FinanceTransaction? = null
+        var lastAuditTransactions: List<FinanceTransaction> = emptyList()
         var lastCreditDelta: Int = 0
         var reconcileResult: Result<FinanceMaintenanceReport> =
             Result.success(FinanceMaintenanceReport(0, 0, 0, 0, 0, emptyList()))
@@ -1099,10 +1129,13 @@ class BatchNOfflineTest {
             onAsyncFailure: ((Throwable) -> Unit)?,
             onServerResult: ((Result<Unit>) -> Unit)?,
             auditTransaction: FinanceTransaction?,
-            creditDelta: Int
+            creditDelta: Int,
+            auditTransactions: List<FinanceTransaction>
         ): Result<Unit> {
             payDebtsCalls.incrementAndGet()
             lastAuditTx = auditTransaction
+            lastAuditTransactions = (listOfNotNull(auditTransaction) + auditTransactions)
+                .distinctBy { it.id.ifBlank { System.identityHashCode(it).toString() } }
             lastCreditDelta = creditDelta
             if (deferServerCallbacks) {
                 onServerResult?.let { pendingPayDebtCallbacks.add(it) }
@@ -1120,6 +1153,37 @@ class BatchNOfflineTest {
             onAsyncFailure: ((Throwable) -> Unit)?,
             onServerResult: ((Result<Unit>) -> Unit)?
         ): Result<Unit> {
+            onServerResult?.invoke(Result.success(Unit))
+            return Result.success(Unit)
+        }
+
+        override suspend fun reversePaymentTransactionAtomically(
+            transaction: FinanceTransaction,
+            excludeActivityId: String?,
+            awaitServer: Boolean,
+            onAsyncFailure: ((Throwable) -> Unit)?,
+            onServerResult: ((Result<Unit>) -> Unit)?
+        ): Result<Unit> {
+            reverseAtomicallyCalls.incrementAndGet()
+            onServerResult?.invoke(Result.success(Unit))
+            return Result.success(Unit)
+        }
+
+        override suspend fun applyAdvancePaymentAtomically(
+            scoutId: String,
+            amount: Int,
+            transaction: FinanceTransaction,
+            awaitServer: Boolean,
+            onAsyncFailure: ((Throwable) -> Unit)?,
+            onServerResult: ((Result<Unit>) -> Unit)?
+        ): Result<Unit> {
+            applyAdvanceCalls.incrementAndGet()
+            if (failNextApplyAdvanceCalls > 0) {
+                failNextApplyAdvanceCalls--
+                val err = RuntimeException("Transient local advance batch failure")
+                onServerResult?.invoke(Result.failure(err))
+                return Result.failure(err)
+            }
             onServerResult?.invoke(Result.success(Unit))
             return Result.success(Unit)
         }

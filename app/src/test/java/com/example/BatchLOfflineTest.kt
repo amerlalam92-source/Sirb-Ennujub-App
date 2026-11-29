@@ -554,12 +554,12 @@ class BatchLOfflineTest {
             onAsyncFailure: ((Throwable) -> Unit)?,
             onServerResult: ((Result<Unit>) -> Unit)?,
             auditTransaction: FinanceTransaction?,
-            creditDelta: Int
+            creditDelta: Int,
+            auditTransactions: List<FinanceTransaction>
         ): Result<Unit> {
             payScoutDebtsCalls.incrementAndGet()
-            if (auditTransaction != null) {
-                upsertedTransactions.add(auditTransaction)
-            }
+            val merged = (listOfNotNull(auditTransaction) + auditTransactions).distinctBy { it.id }
+            upsertedTransactions.addAll(merged)
             if (creditDelta > 0) {
                 creditDeltaCalls.incrementAndGet()
             }
@@ -575,6 +575,33 @@ class BatchLOfflineTest {
             onAsyncFailure: ((Throwable) -> Unit)?,
             onServerResult: ((Result<Unit>) -> Unit)?
         ): Result<Unit> {
+            onServerResult?.invoke(Result.success(Unit))
+            return Result.success(Unit)
+        }
+
+        override suspend fun reversePaymentTransactionAtomically(
+            transaction: FinanceTransaction,
+            excludeActivityId: String?,
+            awaitServer: Boolean,
+            onAsyncFailure: ((Throwable) -> Unit)?,
+            onServerResult: ((Result<Unit>) -> Unit)?
+        ): Result<Unit> {
+            onServerResult?.invoke(Result.success(Unit))
+            return Result.success(Unit)
+        }
+
+        override suspend fun applyAdvancePaymentAtomically(
+            scoutId: String,
+            amount: Int,
+            transaction: FinanceTransaction,
+            awaitServer: Boolean,
+            onAsyncFailure: ((Throwable) -> Unit)?,
+            onServerResult: ((Result<Unit>) -> Unit)?
+        ): Result<Unit> {
+            upsertedTransactions.add(transaction)
+            if (amount > 0) {
+                creditDeltaCalls.incrementAndGet()
+            }
             onServerResult?.invoke(Result.success(Unit))
             return Result.success(Unit)
         }

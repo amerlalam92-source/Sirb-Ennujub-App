@@ -22,6 +22,8 @@ import com.example.domain.finance.FinanceTransaction
 import com.example.domain.finance.FinanceTransactionType
 import com.example.domain.finance.OfflineDebtBatchOp
 import com.example.domain.finance.OfflineDebtPaymentBatchPlanner
+import com.example.domain.finance.OfflineReversalBatchOp
+import com.example.domain.finance.OfflineReversalBatchPlanner
 import com.example.domain.finance.ScoutDebt
 import com.example.domain.finance.StoredScoutCreditState
 import com.example.domain.finance.StoredSubscriptionState
@@ -30,6 +32,7 @@ import com.example.domain.finance.SubscriptionStatus
 import android.util.Log
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -462,7 +465,10 @@ class FinanceRepositoryImpl(
                             )
                         )
                     } else {
-                        docRef.set(dataSource.mapSubscriptionToMap(computed.prepared))
+                        docRef.set(
+                            FinanceFirestoreDataSource.buildNewSubscriptionMergeMap(computed.prepared),
+                            SetOptions.merge()
+                        )
                     }
                     task.attachServerResultListeners(
                         logTag = "FinanceRepo",
@@ -687,10 +693,13 @@ class FinanceRepositoryImpl(
         onAsyncFailure: ((Throwable) -> Unit)?,
         onServerResult: ((Result<Unit>) -> Unit)?,
         auditTransaction: FinanceTransaction?,
-        creditDelta: Int
+        creditDelta: Int,
+        auditTransactions: List<FinanceTransaction>
     ): Result<Unit> {
         val safeOnServerResult = singleShotResultCallback(onServerResult)
-        if (scoutId.isBlank() || (amountToPay <= 0 && (awaitServer || (auditTransaction == null && creditDelta == 0)))) {
+        val mergedAuditTxs = (listOfNotNull(auditTransaction) + auditTransactions)
+            .distinctBy { tx -> if (tx.id.isNotBlank()) tx.id else System.identityHashCode(tx).toString() }
+        if (scoutId.isBlank() || (amountToPay <= 0 && (awaitServer || (mergedAuditTxs.isEmpty() && creditDelta == 0)))) {
             safeOnServerResult?.invoke(Result.success(Unit))
             return Result.success(Unit)
         }
@@ -723,7 +732,7 @@ class FinanceRepositoryImpl(
                     fallbackRecordedBy = currentUser?.uid,
                     fallbackRecordedByName = currentUser?.displayName ?: "قائد كشفي"
                 )
-                val preparedAuditTx = auditTransaction?.let { tx ->
+                val preparedAuditTxs = mergedAuditTxs.map { tx ->
                     val txDocId = tx.id.ifBlank { firestore.collection(FinanceFirestoreDataSource.COLLECTION_TRANSACTIONS).document().id }
                     val txUnitId = tx.unitId ?: leaderUnitId
                     prepareTransactionForUpsertOffline(
@@ -736,7 +745,7 @@ class FinanceRepositoryImpl(
                 }
                 val plannedBatches = OfflineDebtPaymentBatchPlanner.planBatches(
                     subscriptionDeltas = deltas,
-                    auditTransaction = preparedAuditTx,
+                    auditTransactions = preparedAuditTxs,
                     scoutId = scoutId,
                     creditDelta = creditDelta
                 )
@@ -807,17 +816,17 @@ class FinanceRepositoryImpl(
                         Log.w("FinanceRepo", "Error logging payScoutDebts: ${e.message}", e)
                     }
                 }
-                if (preparedAuditTx != null) {
+                for (preparedTx in preparedAuditTxs) {
                     try {
                         activityLogDataSource.logActivity(
                             userId = currentUser?.uid ?: "",
                             userName = currentUser?.displayName ?: "قائد كشفي",
                             action = "add",
                             targetType = "finance_transaction",
-                            targetId = preparedAuditTx.id,
-                            targetName = "${preparedAuditTx.type.arabicLabel}: ${preparedAuditTx.amount} دج",
-                            details = "المبلغ: ${preparedAuditTx.amount} دج | البيان: ${preparedAuditTx.description.ifBlank { preparedAuditTx.type.arabicLabel }}",
-                            unitId = preparedAuditTx.unitId ?: leaderUnitId
+                            targetId = preparedTx.id,
+                            targetName = "${preparedTx.type.arabicLabel}: ${preparedTx.amount} دج",
+                            details = "المبلغ: ${preparedTx.amount} دج | البيان: ${preparedTx.description.ifBlank { preparedTx.type.arabicLabel }}",
+                            unitId = preparedTx.unitId ?: leaderUnitId
                         )
                     } catch (e: CancellationException) {
                         throw e
@@ -833,7 +842,7 @@ class FinanceRepositoryImpl(
                             action = "update",
                             targetType = "scout",
                             targetId = scoutId,
-                            targetName = preparedAuditTx?.source ?: firstUpdatedSub?.scoutFullName ?: scoutId,
+                            targetName = preparedAuditTxs.firstOrNull()?.source ?: firstUpdatedSub?.scoutFullName ?: scoutId,
                             details = "إضافة رصيد مقدم: +$creditDelta دج",
                             unitId = leaderUnitId
                         )
@@ -1128,6 +1137,315 @@ class FinanceRepositoryImpl(
             throw e
         } catch (e: Exception) {
             Log.e("FinanceRepo", "Error rolling back scout debts: ${e.message}", e)
+            safeOnServerResult?.invoke(Result.failure(e))
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun reversePaymentTransactionAtomically(
+        transaction: FinanceTransaction,
+        excludeActivityId: String?,
+        awaitServer: Boolean,
+        onAsyncFailure: ((Throwable) -> Unit)?,
+        onServerResult: ((Result<Unit>) -> Unit)?
+    ): Result<Unit> {
+        val safeOnServerResult = singleShotResultCallback(onServerResult)
+        if (transaction.isRolledBack || transaction.id.isBlank()) {
+            safeOnServerResult?.invoke(Result.success(Unit))
+            return Result.success(Unit)
+        }
+        return try {
+            val currentUser = authRepository.currentUser
+            val leaderUnitId = authRepository.getCurrentLeader()?.unitId
+            val effectiveUnitId = transaction.unitId ?: leaderUnitId
+            val now = System.currentTimeMillis()
+            val scoutId = transaction.scoutId.orEmpty()
+
+            var deltas = emptyList<com.example.domain.finance.SubscriptionPaidDelta>()
+            var debtAllocation: DebtAllocationResult? = null
+            var creditDelta = 0
+
+            when (transaction.type) {
+                FinanceTransactionType.DEBT_PAYMENT -> {
+                    if (transaction.amount > 0 && scoutId.isNotBlank()) {
+                        val cachedSubs = dataSource.observeSubscriptionsForScout(scoutId).first()
+                            .filter {
+                                it.paidAmount > 0 &&
+                                    (excludeActivityId.isNullOrBlank() || it.activityId != excludeActivityId)
+                            }
+                            .sortedBy { it.activityDate }
+                        if (cachedSubs.isNotEmpty()) {
+                            val allocation = DebtAllocationCalculator.allocateRollback(
+                                subscriptions = cachedSubs,
+                                amountToRollback = transaction.amount,
+                                excludeActivityId = excludeActivityId,
+                                now = now
+                            )
+                            debtAllocation = allocation
+                            deltas = SubscriptionDeltaPlanner.planFromAllocation(
+                                originalSubscriptions = cachedSubs,
+                                allocation = allocation,
+                                fallbackUnitId = effectiveUnitId,
+                                fallbackRecordedBy = currentUser?.uid,
+                                fallbackRecordedByName = currentUser?.displayName ?: "قائد كشفي"
+                            )
+                        }
+                    }
+                }
+                FinanceTransactionType.ADVANCE_PAYMENT -> {
+                    if (transaction.amount > 0 && scoutId.isNotBlank()) {
+                        val cachedCredit = try {
+                            scoutDataSource.observeScouts().first().find { it.id == scoutId }?.creditBalance ?: 0
+                        } catch (_: Exception) {
+                            0
+                        }
+                        creditDelta = OfflineReversalBatchPlanner.computeAdvanceReversalCreditDelta(
+                            transactionAmount = transaction.amount,
+                            cachedCreditBalance = cachedCredit
+                        )
+                    }
+                }
+                else -> Unit
+            }
+
+            val plannedBatches = OfflineReversalBatchPlanner.planBatches(
+                transactionId = transaction.id,
+                updatedAt = now,
+                subscriptionDeltas = deltas,
+                scoutId = scoutId,
+                creditDelta = creditDelta
+            )
+            if (plannedBatches.isEmpty()) {
+                safeOnServerResult?.invoke(Result.success(Unit))
+                return Result.success(Unit)
+            }
+
+            val subCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_SUBSCRIPTIONS)
+            val txCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_TRANSACTIONS)
+            val scoutCol = firestore.collection(ScoutFirestoreDataSource.COLLECTION_SCOUTS)
+            val notifier = if (!awaitServer) {
+                safeOnServerResult?.let { CompositeServerResultNotifier(plannedBatches.size, it) }
+            } else null
+            val batchCallbacks = plannedBatches.map { notifier?.childCallback() }
+
+            plannedBatches.forEachIndexed { index, ops ->
+                val batch = firestore.batch()
+                for (op in ops) {
+                    when (op) {
+                        is OfflineReversalBatchOp.SubscriptionIncrement -> {
+                            batch.update(
+                                subCol.document(op.delta.docId),
+                                FinanceFirestoreDataSource.buildSubscriptionPaidDeltaUpdateMap(op.delta)
+                            )
+                        }
+                        is OfflineReversalBatchOp.ScoutCreditIncrement -> {
+                            batch.update(
+                                scoutCol.document(op.scoutId),
+                                ScoutFirestoreDataSource.buildAdjustCreditBalanceUpdateMap(
+                                    delta = op.delta,
+                                    updatedAt = now,
+                                    updatedBy = currentUser?.uid ?: ""
+                                )
+                            )
+                        }
+                        is OfflineReversalBatchOp.TransactionMarkRolledBackUpdate -> {
+                            batch.update(
+                                txCol.document(op.transactionId),
+                                mapOf(
+                                    "isRolledBack" to true,
+                                    "updatedAt" to op.updatedAt
+                                )
+                            )
+                        }
+                    }
+                }
+                val commitTask = batch.commit()
+                if (awaitServer) {
+                    commitTask.await()
+                } else {
+                    commitTask.attachServerResultListeners(
+                        logTag = "FinanceRepo",
+                        failureMessage = "Async failure reversing payment transaction ${transaction.id}",
+                        onAsyncFailure = onAsyncFailure,
+                        onServerResult = batchCallbacks[index]
+                    )
+                }
+            }
+            if (awaitServer) {
+                safeOnServerResult?.invoke(Result.success(Unit))
+            }
+
+            val firstUpdatedSub = debtAllocation?.updatedSubscriptions?.firstOrNull()
+            if (deltas.isNotEmpty() && firstUpdatedSub != null) {
+                try {
+                    activityLogDataSource.logActivity(
+                        userId = currentUser?.uid ?: "",
+                        userName = currentUser?.displayName ?: "قائد كشفي",
+                        action = "update",
+                        targetType = "finance_subscription",
+                        targetId = firstUpdatedSub.id,
+                        targetName = "التراجع عن تسديد ديون: ${firstUpdatedSub.scoutFullName}",
+                        details = "استرجاع مبلغ ${debtAllocation?.totalApplied ?: 0} دج عبر ${deltas.size} اشتراك(ات)",
+                        unitId = firstUpdatedSub.unitId ?: effectiveUnitId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("FinanceRepo", "Error logging atomic reversal subs: ${e.message}", e)
+                }
+            }
+            if (creditDelta < 0 && scoutId.isNotBlank()) {
+                try {
+                    activityLogDataSource.logActivity(
+                        userId = currentUser?.uid ?: "",
+                        userName = currentUser?.displayName ?: "قائد كشفي",
+                        action = "update",
+                        targetType = "scout",
+                        targetId = scoutId,
+                        targetName = transaction.source ?: scoutId,
+                        details = "التراجع عن رصيد مقدم: $creditDelta دج",
+                        unitId = effectiveUnitId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("FinanceRepo", "Error logging atomic reversal credit: ${e.message}", e)
+                }
+            }
+            try {
+                activityLogDataSource.logActivity(
+                    userId = currentUser?.uid ?: "",
+                    userName = currentUser?.displayName ?: "قائد كشفي",
+                    action = "update",
+                    targetType = "finance_transaction",
+                    targetId = transaction.id,
+                    targetName = "${transaction.type.arabicLabel}: ${transaction.amount} دج",
+                    details = "تم التراجع عن المعاملة المالية | المبلغ: ${transaction.amount} دج",
+                    unitId = effectiveUnitId
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("FinanceRepo", "Error logging atomic reversal tx: ${e.message}", e)
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("FinanceRepo", "Error reversing payment transaction atomically: ${e.message}", e)
+            safeOnServerResult?.invoke(Result.failure(e))
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun applyAdvancePaymentAtomically(
+        scoutId: String,
+        amount: Int,
+        transaction: FinanceTransaction,
+        awaitServer: Boolean,
+        onAsyncFailure: ((Throwable) -> Unit)?,
+        onServerResult: ((Result<Unit>) -> Unit)?
+    ): Result<Unit> {
+        val safeOnServerResult = singleShotResultCallback(onServerResult)
+        if (scoutId.isBlank() || amount <= 0) {
+            safeOnServerResult?.invoke(Result.success(Unit))
+            return Result.success(Unit)
+        }
+        return try {
+            val currentUser = authRepository.currentUser
+            val leaderUnitId = authRepository.getCurrentLeader()?.unitId
+            val now = System.currentTimeMillis()
+            val txCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_TRANSACTIONS)
+            val scoutCol = firestore.collection(ScoutFirestoreDataSource.COLLECTION_SCOUTS)
+            val txDocId = transaction.id.ifBlank { txCol.document().id }
+            val effectiveUnitId = transaction.unitId ?: leaderUnitId
+            val (_, preparedTx) = prepareTransactionForUpsertOffline(
+                transaction = transaction,
+                docId = txDocId,
+                currentUnitId = effectiveUnitId,
+                currentUser = currentUser,
+                now = now
+            )
+
+            val plannedBatches = OfflineDebtPaymentBatchPlanner.planBatches(
+                subscriptionDeltas = emptyList(),
+                auditTransactions = listOf(preparedTx),
+                scoutId = scoutId,
+                creditDelta = amount
+            )
+            val ops = plannedBatches.firstOrNull().orEmpty()
+            val batch = firestore.batch()
+            for (op in ops) {
+                when (op) {
+                    is OfflineDebtBatchOp.AuditTransactionSet -> {
+                        batch.set(
+                            txCol.document(op.transaction.id),
+                            dataSource.mapTransactionToMap(op.transaction)
+                        )
+                    }
+                    is OfflineDebtBatchOp.ScoutCreditIncrement -> {
+                        batch.update(
+                            scoutCol.document(op.scoutId),
+                            ScoutFirestoreDataSource.buildAdjustCreditBalanceUpdateMap(
+                                delta = op.delta,
+                                updatedAt = now,
+                                updatedBy = currentUser?.uid ?: ""
+                            )
+                        )
+                    }
+                    is OfflineDebtBatchOp.SubscriptionIncrement -> Unit
+                }
+            }
+            val commitTask = batch.commit()
+            if (awaitServer) {
+                commitTask.await()
+                safeOnServerResult?.invoke(Result.success(Unit))
+            } else {
+                commitTask.attachServerResultListeners(
+                    logTag = "FinanceRepo",
+                    failureMessage = "Async failure applying advance payment for $scoutId",
+                    onAsyncFailure = onAsyncFailure,
+                    onServerResult = safeOnServerResult
+                )
+            }
+
+            try {
+                activityLogDataSource.logActivity(
+                    userId = currentUser?.uid ?: "",
+                    userName = currentUser?.displayName ?: "قائد كشفي",
+                    action = "update",
+                    targetType = "scout",
+                    targetId = scoutId,
+                    targetName = preparedTx.source ?: scoutId,
+                    details = "إضافة رصيد مقدم: +$amount دج",
+                    unitId = effectiveUnitId
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("FinanceRepo", "Error logging advance payment credit: ${e.message}", e)
+            }
+            try {
+                activityLogDataSource.logActivity(
+                    userId = currentUser?.uid ?: "",
+                    userName = currentUser?.displayName ?: "قائد كشفي",
+                    action = "add",
+                    targetType = "finance_transaction",
+                    targetId = preparedTx.id,
+                    targetName = "${preparedTx.type.arabicLabel}: ${preparedTx.amount} دج",
+                    details = "المبلغ: ${preparedTx.amount} دج | البيان: ${preparedTx.description.ifBlank { preparedTx.type.arabicLabel }}",
+                    unitId = effectiveUnitId
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("FinanceRepo", "Error logging advance payment tx: ${e.message}", e)
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("FinanceRepo", "Error applying advance payment atomically: ${e.message}", e)
             safeOnServerResult?.invoke(Result.failure(e))
             Result.failure(e)
         }

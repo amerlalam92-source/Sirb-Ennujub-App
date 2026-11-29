@@ -21,6 +21,21 @@ enum class AttendanceStatus(val key: String, val arabicLabel: String) {
             return entries.find { it.key.equals(key, ignoreCase = true) } ?: PRESENT
         }
 
+        fun fromKeyOrNull(key: String?): AttendanceStatus? {
+            val normalized = key?.trim().orEmpty()
+            if (normalized.isEmpty()) return null
+            return entries.find { it.key.equals(normalized, ignoreCase = true) }
+        }
+
+        fun fromKeyOrLabelOrNull(raw: String?): AttendanceStatus? {
+            val normalized = raw?.trim().orEmpty()
+            if (normalized.isEmpty()) return null
+            return entries.find {
+                it.key.equals(normalized, ignoreCase = true) ||
+                    it.arabicLabel == normalized
+            }
+        }
+
         fun getAllKeys(): List<String> = entries.map { it.key }
     }
 }

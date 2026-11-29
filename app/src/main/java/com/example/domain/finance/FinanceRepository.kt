@@ -56,13 +56,29 @@ interface FinanceRepository {
         onAsyncFailure: ((Throwable) -> Unit)? = null,
         onServerResult: ((Result<Unit>) -> Unit)? = null,
         auditTransaction: FinanceTransaction? = null,
-        creditDelta: Int = 0
+        creditDelta: Int = 0,
+        auditTransactions: List<FinanceTransaction> = emptyList()
     ): Result<Unit>
     suspend fun rollbackScoutDebts(
         scoutId: String,
         amountToRollback: Int,
         excludeActivityId: String? = null,
         awaitServer: Boolean = true,
+        onAsyncFailure: ((Throwable) -> Unit)? = null,
+        onServerResult: ((Result<Unit>) -> Unit)? = null
+    ): Result<Unit>
+    suspend fun reversePaymentTransactionAtomically(
+        transaction: FinanceTransaction,
+        excludeActivityId: String? = null,
+        awaitServer: Boolean = false,
+        onAsyncFailure: ((Throwable) -> Unit)? = null,
+        onServerResult: ((Result<Unit>) -> Unit)? = null
+    ): Result<Unit>
+    suspend fun applyAdvancePaymentAtomically(
+        scoutId: String,
+        amount: Int,
+        transaction: FinanceTransaction,
+        awaitServer: Boolean = false,
         onAsyncFailure: ((Throwable) -> Unit)? = null,
         onServerResult: ((Result<Unit>) -> Unit)? = null
     ): Result<Unit>
