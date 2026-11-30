@@ -1,6 +1,7 @@
 package com.example.data.hobby
 
 import android.util.Log
+import com.example.data.firestore.toObjectOrNull
 import com.example.domain.hobby.HobbyBadge
 import com.example.domain.hobby.HobbyBadgeRequirement
 import com.example.domain.hobby.ScoutHobbyBadge
@@ -43,7 +44,7 @@ class HobbyBadgeFirestoreDataSource(
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(HobbyBadge::class.java)?.copy(id = doc.id)
+                    doc.toObjectOrNull<HobbyBadge>(TAG)?.copy(id = doc.id)
                 }.orEmpty().sortedBy { it.order }
                 trySend(list)
             }
@@ -58,7 +59,7 @@ class HobbyBadgeFirestoreDataSource(
                     close(error)
                     return@addSnapshotListener
                 }
-                val badge = snapshot?.toObject(HobbyBadge::class.java)?.copy(id = snapshot.id)
+                val badge = snapshot?.toObjectOrNull<HobbyBadge>(TAG)?.copy(id = snapshot.id)
                 trySend(badge)
             }
         awaitClose { listener.remove() }
@@ -109,7 +110,7 @@ class HobbyBadgeFirestoreDataSource(
     suspend fun moveHobbyBadge(id: String, moveUp: Boolean): Boolean {
         val snapshot = firestore.collection(COLLECTION_BADGES).get().await()
         val allBadges = snapshot.documents
-            .mapNotNull { it.toObject(HobbyBadge::class.java)?.copy(id = it.id) }
+            .mapNotNull { it.toObjectOrNull<HobbyBadge>(TAG)?.copy(id = it.id) }
             .sortedBy { it.order }
 
         val currentIndex = allBadges.indexOfFirst { it.id == id }
@@ -175,7 +176,7 @@ class HobbyBadgeFirestoreDataSource(
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(HobbyBadgeRequirement::class.java)?.copy(id = doc.id)
+                    doc.toObjectOrNull<HobbyBadgeRequirement>(TAG)?.copy(id = doc.id)
                 }.orEmpty().sortedBy { it.order }
                 trySend(list)
             }
@@ -191,7 +192,7 @@ class HobbyBadgeFirestoreDataSource(
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(HobbyBadgeRequirement::class.java)?.copy(id = doc.id)
+                    doc.toObjectOrNull<HobbyBadgeRequirement>(TAG)?.copy(id = doc.id)
                 }.orEmpty().sortedBy { it.order }
                 trySend(list)
             }
@@ -245,7 +246,7 @@ class HobbyBadgeFirestoreDataSource(
 
     suspend fun moveHobbyRequirement(id: String, moveUp: Boolean): Boolean {
         val targetDoc = firestore.collection(COLLECTION_REQUIREMENTS).document(id).get().await()
-        val targetReq = targetDoc.toObject(HobbyBadgeRequirement::class.java)?.copy(id = targetDoc.id) ?: return false
+        val targetReq = targetDoc.toObjectOrNull<HobbyBadgeRequirement>(TAG)?.copy(id = targetDoc.id) ?: return false
 
         val snapshot = firestore.collection(COLLECTION_REQUIREMENTS)
             .whereEqualTo("badgeId", targetReq.badgeId)
@@ -253,7 +254,7 @@ class HobbyBadgeFirestoreDataSource(
             .await()
 
         val allInBadge = snapshot.documents
-            .mapNotNull { it.toObject(HobbyBadgeRequirement::class.java)?.copy(id = it.id) }
+            .mapNotNull { it.toObjectOrNull<HobbyBadgeRequirement>(TAG)?.copy(id = it.id) }
             .sortedBy { it.order }
 
         val currentIndex = allInBadge.indexOfFirst { it.id == id }
@@ -330,7 +331,7 @@ class HobbyBadgeFirestoreDataSource(
                     close(error)
                     return@addSnapshotListener
                 }
-                val list = snapshot?.documents?.mapNotNull { it.toObject(ScoutHobbyProgress::class.java) }.orEmpty()
+                val list = snapshot?.documents?.mapNotNull { it.toObjectOrNull<ScoutHobbyProgress>(TAG) }.orEmpty()
                 trySend(list)
             }
         awaitClose { listener.remove() }
@@ -373,7 +374,7 @@ class HobbyBadgeFirestoreDataSource(
                     close(error)
                     return@addSnapshotListener
                 }
-                val list = snapshot?.documents?.mapNotNull { it.toObject(ScoutHobbyBadge::class.java) }.orEmpty()
+                val list = snapshot?.documents?.mapNotNull { it.toObjectOrNull<ScoutHobbyBadge>(TAG) }.orEmpty()
                 trySend(list)
             }
         awaitClose { listener.remove() }
@@ -387,7 +388,7 @@ class HobbyBadgeFirestoreDataSource(
                     close(error)
                     return@addSnapshotListener
                 }
-                val list = snapshot?.documents?.mapNotNull { it.toObject(ScoutHobbyBadge::class.java) }.orEmpty()
+                val list = snapshot?.documents?.mapNotNull { it.toObjectOrNull<ScoutHobbyBadge>(TAG) }.orEmpty()
                 trySend(list)
             }
         awaitClose { listener.remove() }
@@ -423,7 +424,7 @@ class HobbyBadgeFirestoreDataSource(
             .get()
             .await()
         val activeCount = badgesSnapshot.documents
-            .mapNotNull { it.toObject(ScoutHobbyBadge::class.java) }
+            .mapNotNull { it.toObjectOrNull<ScoutHobbyBadge>(TAG) }
             .count { it.isActive() }
 
         // 3. جلب كافة متطلبات الكفاءة المرتبطة بعدد شارات الهواية
@@ -431,7 +432,7 @@ class HobbyBadgeFirestoreDataSource(
             .get()
             .await()
         val linkedReqs = allReqsSnapshot.documents
-            .mapNotNull { it.toObject(com.example.domain.progress.ProgressRequirement::class.java)?.copy(id = it.id) }
+            .mapNotNull { it.toObjectOrNull<com.example.domain.progress.ProgressRequirement>(TAG)?.copy(id = it.id) }
             .filter { it.linkedHobbyBadgesCount != null && (it.linkedHobbyBadgesCount ?: 0) > 0 }
 
         if (linkedReqs.isEmpty()) return
@@ -506,7 +507,7 @@ class HobbyBadgeFirestoreDataSource(
             .get()
             .await()
         val activeCount = badgesSnapshot.documents
-            .mapNotNull { it.toObject(ScoutHobbyBadge::class.java) }
+            .mapNotNull { it.toObjectOrNull<ScoutHobbyBadge>(TAG) }
             .count { it.isActive() }
 
         // 3. جلب كافة متطلبات الكفاءة المرتبطة بعدد شارات الهواية
@@ -514,7 +515,7 @@ class HobbyBadgeFirestoreDataSource(
             .get()
             .await()
         val linkedReqs = allReqsSnapshot.documents
-            .mapNotNull { it.toObject(com.example.domain.progress.ProgressRequirement::class.java)?.copy(id = it.id) }
+            .mapNotNull { it.toObjectOrNull<com.example.domain.progress.ProgressRequirement>(TAG)?.copy(id = it.id) }
             .filter { it.linkedHobbyBadgesCount != null && (it.linkedHobbyBadgesCount ?: 0) > 0 }
 
         if (linkedReqs.isEmpty()) return

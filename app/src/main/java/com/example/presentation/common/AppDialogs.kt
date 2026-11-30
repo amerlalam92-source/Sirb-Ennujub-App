@@ -26,8 +26,8 @@ import androidx.compose.ui.window.DialogProperties
 
 /**
  * أغلفة الحوارات الخاصة بالتطبيق (App Dialog Wrappers)
- * تقوم بحقن LocalAppDensity لتجاوز مقياس خط النظام بالكامل fontScale=1.0f
- * وتطبيق مقياس uiScale المخصص للتطبيق على نوافذ الحوارات والمحتويات الداخلية.
+ * تقوم بحقن LocalAppDensity لتطبيق مقياس خط النظام المقيّد (1.0f–1.3f)
+ * مع مقياس uiScale المخصص للتطبيق على نوافذ الحوارات والمحتويات الداخلية.
  */
 
 @OptIn(ExperimentalMaterial3Api::class)

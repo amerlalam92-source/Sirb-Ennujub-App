@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -465,6 +466,7 @@ fun SubscriptionDetailScreen(
 /**
  * عنصر صف اشتراك الشبل في تفاصيل النشاط مع مؤشر التسديد الكامل وشارات الحالة والمبالغ.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubscriptionScoutItem(
     subscription: FinanceSubscription,
@@ -534,7 +536,8 @@ private fun SubscriptionScoutItem(
                     Text(
                         text = subscription.scoutFullName.ifBlank { replaceCustomWords("${terms.scoutSingular} كشفي", terms) },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
 
                     // شارة "مسدَّد" الخضراء عند تسديد كامل الدين (debtAmount == 0)
@@ -573,10 +576,10 @@ private fun SubscriptionScoutItem(
             Spacer(modifier = Modifier.height(10.dp))
 
             // Row 2: Amounts: المطلوب / المدفوع / الدين
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = stringResource(id = R.string.subscriptions_required_format, subscription.requiredAmount),
@@ -603,10 +606,10 @@ private fun SubscriptionScoutItem(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Row 3: Editing and quick action buttons
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = textValue,
@@ -616,7 +619,8 @@ private fun SubscriptionScoutItem(
                         }
                     },
                     modifier = Modifier
-                        .width(120.dp)
+                        .align(Alignment.CenterVertically)
+                        .widthIn(min = 104.dp, max = 140.dp)
                         .testTag("subscription_paid_input_${subscription.scoutId}"),
                     label = { Text(stringResource(id = R.string.subscription_detail_paid_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -630,7 +634,9 @@ private fun SubscriptionScoutItem(
                     enabled = hasChanged && !isSaving,
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(),
-                    modifier = Modifier.testTag("subscription_save_button_${subscription.scoutId}")
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .testTag("subscription_save_button_${subscription.scoutId}")
                 ) {
                     if (isSaving) {
                         CircularProgressIndicator(
@@ -646,8 +652,6 @@ private fun SubscriptionScoutItem(
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-
                 // أزرار التسديد السريع
                 if (subscription.paidAmount < subscription.requiredAmount) {
                     TextButton(
@@ -656,7 +660,9 @@ private fun SubscriptionScoutItem(
                             onSavePayment(subscription.requiredAmount)
                         },
                         enabled = !isSaving,
-                        modifier = Modifier.testTag("subscription_pay_full_${subscription.scoutId}")
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .testTag("subscription_pay_full_${subscription.scoutId}")
                     ) {
                         Text(
                             text = stringResource(id = R.string.subscription_detail_pay_full),
@@ -670,7 +676,9 @@ private fun SubscriptionScoutItem(
                             onSavePayment(subscription.requiredAmount)
                         },
                         enabled = !isSaving,
-                        modifier = Modifier.testTag("subscription_pay_debt_${subscription.scoutId}")
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .testTag("subscription_pay_debt_${subscription.scoutId}")
                     ) {
                         Text(
                             text = stringResource(id = R.string.subscription_detail_pay_debt),

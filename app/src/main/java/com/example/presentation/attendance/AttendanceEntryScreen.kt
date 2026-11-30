@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1295,7 +1296,8 @@ private fun AttendanceFinanceCard(
                     Text(
                         text = stringResource(id = R.string.finance_section_title),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
 
@@ -1310,7 +1312,9 @@ private fun AttendanceFinanceCard(
                             text = "${stringResource(id = R.string.finance_total_paid_label)} $currentScoutTotalPaid دج",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("attendance_scout_total_paid_text")
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .testTag("attendance_scout_total_paid_text")
                         )
                         IconButton(
                             onClick = {
@@ -1348,7 +1352,7 @@ private fun AttendanceFinanceCard(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
-                                .width(90.dp)
+                                .widthIn(min = 96.dp, max = 140.dp)
                                 .testTag("attendance_edit_total_input"),
                             shape = RoundedCornerShape(8.dp)
                         )

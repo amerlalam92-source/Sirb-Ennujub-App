@@ -335,7 +335,8 @@ fun ScoutNavGraph(
                     updateScoutUseCase = appContainer.updateScoutUseCase,
                     archiveScoutUseCase = appContainer.archiveScoutUseCase,
                     deleteScoutUseCase = appContainer.deleteScoutUseCase,
-                    progressRepository = appContainer.progressRepository
+                    progressRepository = appContainer.progressRepository,
+                    dataLoadErrorReporter = appContainer.dataLoadErrorReporter
                 )
             )
 
@@ -377,7 +378,8 @@ fun ScoutNavGraph(
                     authRepository = appContainer.authRepository,
                     observeHobbyBadgeProgressForScoutUseCase = appContainer.observeHobbyBadgeProgressForScoutUseCase,
                     financeRepository = appContainer.financeRepository,
-                    progressRepository = appContainer.progressRepository
+                    progressRepository = appContainer.progressRepository,
+                    dataLoadErrorReporter = appContainer.dataLoadErrorReporter
                 )
             )
 

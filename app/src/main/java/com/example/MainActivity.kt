@@ -60,6 +60,7 @@ import com.example.data.settings.LocalSettingsCache
 import com.example.domain.preferences.ThemeMode
 import com.example.navigation.ScoutNavGraph
 import com.example.presentation.auth.LoginViewModel
+import com.example.presentation.common.FontScalePolicy
 import com.example.presentation.common.ForceUpdateScreen
 import com.example.presentation.common.LocalAppDensity
 import com.example.presentation.common.LocalOnZoomClick
@@ -74,7 +75,7 @@ import kotlinx.coroutines.launch
  * النشاط الرئيسي للتطبيق (MainActivity)
  * يضبط اتجاه RTL العربي ويطبق شاشة Splash التمهيدية والسمة الكشفية ووضع العرض المحفوظ محلياً والتنقل بخط Cairo عالمياً
  * ويدعم تكبير/تصغير واجهة المستخدم العامة (UI Scale) بنطاق 0.8f إلى 1.2f مع الحفظ الدائم،
- * ويفرض تجاهل مقياس خط النظام عبر attachBaseContext وتوفير LocalAppDensity للنوافذ والحوارات.
+ * ويقيّد مقياس خط النظام عبر FontScalePolicy (1.0f–1.3f) مع توفير LocalAppDensity للنوافذ والحوارات.
  */
 class MainActivity : ComponentActivity() {
 
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
         val config = Configuration(newBase.resources.configuration)
-        config.fontScale = 1.0f // Force ignore system font size
+        config.fontScale = FontScalePolicy.clamp(config.fontScale)
         val context = newBase.createConfigurationContext(config)
         super.attachBaseContext(context)
     }
@@ -121,11 +122,12 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
 
             val originalDensity = LocalDensity.current
+            val clampedFontScale = FontScalePolicy.clamp(originalDensity.fontScale)
 
-            // Calculate the zoomed density
+            // Calculate the zoomed density with clamped system font scale
             val scaledDensity = Density(
                 density = originalDensity.density * uiScale,
-                fontScale = 1.0f // Always 1.0f
+                fontScale = clampedFontScale
             )
 
             val appContext = LocalContext.current.applicationContext

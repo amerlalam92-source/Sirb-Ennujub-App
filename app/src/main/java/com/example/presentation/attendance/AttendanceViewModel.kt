@@ -224,10 +224,12 @@ class AttendanceViewModel(
         return when {
             fsCode == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
                 "لا تملك صلاحية حفظ بيانات ${scout.fullName} في السحابة."
-            !error?.message.isNullOrBlank() ->
-                "فشل حفظ بيانات ${scout.fullName}: ${error!!.message}"
-            else ->
+            else -> {
+                if (error != null) {
+                    Log.w("AttendanceViewModel", "Failed saving data for scout=${scout.id}: ${error.message}", error)
+                }
                 "فشل حفظ بيانات ${scout.fullName}. يرجى إعادة المحاولة."
+            }
         }
     }
 

@@ -1,9 +1,11 @@
 package com.example.presentation.scout
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.data.common.DataLoadErrorReporter
 import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityRepository
 import com.example.domain.activity.ActivityType
@@ -20,6 +22,8 @@ import com.example.domain.progress.BadgeLevel
 import java.text.Collator
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,8 +53,29 @@ class ScoutViewModel(
     private val authRepository: com.example.domain.auth.AuthRepository? = null,
     private val observeHobbyBadgeProgressForScoutUseCase: com.example.domain.hobby.usecases.ObserveHobbyBadgeProgressForScoutUseCase? = null,
     private val financeRepository: com.example.domain.finance.FinanceRepository? = null,
-    private val progressRepository: com.example.domain.progress.ProgressRepository? = null
+    private val progressRepository: com.example.domain.progress.ProgressRepository? = null,
+    private val dataLoadErrorReporter: DataLoadErrorReporter? = null
 ) : ViewModel() {
+
+    private companion object {
+        const val TAG = "ScoutViewModel"
+    }
+
+    private val reportedErrorSources = ConcurrentHashMap.newKeySet<String>()
+
+    private fun reportLoadError(source: String, throwable: Throwable, logMessage: String) {
+        Log.w(TAG, logMessage, throwable)
+        reportedErrorSources.add(source)
+        dataLoadErrorReporter?.report(source, throwable)
+    }
+
+    private fun clearLoadError(source: String) {
+        if (reportedErrorSources.remove(source)) {
+            dataLoadErrorReporter?.clear(source)
+        } else {
+            dataLoadErrorReporter?.clear(source)
+        }
+    }
 
     private val _scoutStats = MutableStateFlow<ScoutStatistics?>(null)
     val scoutStats: StateFlow<ScoutStatistics?> = _scoutStats.asStateFlow()
@@ -306,45 +331,77 @@ class ScoutViewModel(
             }
         }
         if (observeBadgeProgressForScoutUseCase != null) {
+            val source = "scout_badge_progress:$id"
             viewModelScope.launch {
                 try {
                     observeBadgeProgressForScoutUseCase(id)
-                        .catch { }
+                        .catch { throwable ->
+                            reportLoadError(source, throwable, "Error observing badge progress for scout=$id")
+                        }
                         .collect { progressList ->
+                            clearLoadError(source)
                             _badgeProgressList.value = progressList
                         }
-                } catch (_: Exception) {}
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    reportLoadError(source, e, "Failed collecting badge progress for scout=$id")
+                }
             }
         }
         if (observeHobbyBadgeProgressForScoutUseCase != null) {
+            val source = "scout_hobby_progress:$id"
             viewModelScope.launch {
                 try {
                     observeHobbyBadgeProgressForScoutUseCase(id)
-                        .catch { }
+                        .catch { throwable ->
+                            reportLoadError(source, throwable, "Error observing hobby badge progress for scout=$id")
+                        }
                         .collect { progressList ->
+                            clearLoadError(source)
                             _hobbyBadgeProgressList.value = progressList
                         }
-                } catch (_: Exception) {}
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    reportLoadError(source, e, "Failed collecting hobby badge progress for scout=$id")
+                }
             }
         }
         if (financeRepository != null) {
+            val subsSource = "scout_subscriptions:$id"
             viewModelScope.launch {
                 try {
                     financeRepository.observeSubscriptionsForScout(id)
-                        .catch { }
+                        .catch { throwable ->
+                            reportLoadError(subsSource, throwable, "Error observing subscriptions for scout=$id")
+                        }
                         .collect { subs ->
+                            clearLoadError(subsSource)
                             _scoutSubscriptions.value = subs
                         }
-                } catch (_: Exception) {}
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    reportLoadError(subsSource, e, "Failed collecting subscriptions for scout=$id")
+                }
             }
+            val debtsSource = "scout_debts:$id"
             viewModelScope.launch {
                 try {
                     financeRepository.observeScoutDebts()
-                        .catch { }
+                        .catch { throwable ->
+                            reportLoadError(debtsSource, throwable, "Error observing scout debts for scout=$id")
+                        }
                         .collect { debts ->
+                            clearLoadError(debtsSource)
                             _scoutDebt.value = debts.firstOrNull { it.scoutId == id }
                         }
-                } catch (_: Exception) {}
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    reportLoadError(debtsSource, e, "Failed collecting scout debts for scout=$id")
+                }
             }
         }
     }
@@ -757,6 +814,14 @@ class ScoutViewModel(
         }
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        reportedErrorSources.forEach { source ->
+            dataLoadErrorReporter?.clear(source)
+        }
+        reportedErrorSources.clear()
+    }
+
     class Factory(
         private val repository: ScoutRepository,
         private val addScoutUseCase: AddScoutUseCase,
@@ -772,7 +837,8 @@ class ScoutViewModel(
         private val authRepository: com.example.domain.auth.AuthRepository? = null,
         private val observeHobbyBadgeProgressForScoutUseCase: com.example.domain.hobby.usecases.ObserveHobbyBadgeProgressForScoutUseCase? = null,
         private val financeRepository: com.example.domain.finance.FinanceRepository? = null,
-        private val progressRepository: com.example.domain.progress.ProgressRepository? = null
+        private val progressRepository: com.example.domain.progress.ProgressRepository? = null,
+        private val dataLoadErrorReporter: DataLoadErrorReporter? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -791,7 +857,8 @@ class ScoutViewModel(
                 authRepository,
                 observeHobbyBadgeProgressForScoutUseCase,
                 financeRepository,
-                progressRepository
+                progressRepository,
+                dataLoadErrorReporter
             ) as T
         }
     }

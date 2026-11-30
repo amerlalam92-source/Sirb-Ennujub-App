@@ -1,6 +1,7 @@
 package com.example.data.progress
 
 import android.util.Log
+import com.example.data.firestore.toObjectOrNull
 import com.example.domain.progress.BadgeLevel
 import com.example.domain.progress.ProgressRequirement
 import com.example.domain.progress.ScoutBadge
@@ -39,7 +40,7 @@ class ProgressFirestoreDataSource(
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(ProgressRequirement::class.java)?.copy(id = doc.id)
+                    doc.toObjectOrNull<ProgressRequirement>(TAG)?.copy(id = doc.id)
                 }.orEmpty().sortedBy { it.order }
                 trySend(list)
             }
@@ -56,7 +57,7 @@ class ProgressFirestoreDataSource(
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(ProgressRequirement::class.java)?.copy(id = doc.id)
+                    doc.toObjectOrNull<ProgressRequirement>(TAG)?.copy(id = doc.id)
                 }.orEmpty().sortedBy { it.order }
                 trySend(list)
             }
@@ -103,7 +104,7 @@ class ProgressFirestoreDataSource(
 
     suspend fun moveRequirement(id: String, moveUp: Boolean): Boolean {
         val targetDoc = firestore.collection(COLLECTION_REQUIREMENTS).document(id).get().await()
-        val targetReq = targetDoc.toObject(ProgressRequirement::class.java)?.copy(id = targetDoc.id) ?: return false
+        val targetReq = targetDoc.toObjectOrNull<ProgressRequirement>(TAG)?.copy(id = targetDoc.id) ?: return false
 
         // استعلام بسيط بدون orderBy لتفادي المؤشرات المركبة
         val allInLevel = firestore.collection(COLLECTION_REQUIREMENTS)
@@ -111,7 +112,7 @@ class ProgressFirestoreDataSource(
             .get()
             .await()
             .documents
-            .mapNotNull { it.toObject(ProgressRequirement::class.java)?.copy(id = it.id) }
+            .mapNotNull { it.toObjectOrNull<ProgressRequirement>(TAG)?.copy(id = it.id) }
             .sortedBy { it.order }
 
         val currentIndex = allInLevel.indexOfFirst { it.id == id }
@@ -198,7 +199,7 @@ class ProgressFirestoreDataSource(
                     close(error)
                     return@addSnapshotListener
                 }
-                val list = snapshot?.documents?.mapNotNull { it.toObject(ScoutProgressEntry::class.java) }.orEmpty()
+                val list = snapshot?.documents?.mapNotNull { it.toObjectOrNull<ScoutProgressEntry>(TAG) }.orEmpty()
                 trySend(list)
             }
         awaitClose { listener.remove() }
@@ -212,7 +213,7 @@ class ProgressFirestoreDataSource(
                     close(error)
                     return@addSnapshotListener
                 }
-                val list = snapshot?.documents?.mapNotNull { it.toObject(ScoutProgressEntry::class.java) }.orEmpty()
+                val list = snapshot?.documents?.mapNotNull { it.toObjectOrNull<ScoutProgressEntry>(TAG) }.orEmpty()
                 trySend(list)
             }
         awaitClose { listener.remove() }
@@ -252,7 +253,7 @@ class ProgressFirestoreDataSource(
                     close(error)
                     return@addSnapshotListener
                 }
-                val list = snapshot?.documents?.mapNotNull { it.toObject(ScoutBadge::class.java) }.orEmpty()
+                val list = snapshot?.documents?.mapNotNull { it.toObjectOrNull<ScoutBadge>(TAG) }.orEmpty()
                 trySend(list)
             }
         awaitClose { listener.remove() }
@@ -266,7 +267,7 @@ class ProgressFirestoreDataSource(
                     close(error)
                     return@addSnapshotListener
                 }
-                val list = snapshot?.documents?.mapNotNull { it.toObject(ScoutBadge::class.java) }.orEmpty()
+                val list = snapshot?.documents?.mapNotNull { it.toObjectOrNull<ScoutBadge>(TAG) }.orEmpty()
                 trySend(list)
             }
         awaitClose { listener.remove() }
