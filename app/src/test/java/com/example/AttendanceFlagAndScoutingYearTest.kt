@@ -44,7 +44,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class BatchJOfflineTest {
+class AttendanceFlagAndScoutingYearTest {
 
     private val testDispatcher = UnconfinedTestDispatcher()
 

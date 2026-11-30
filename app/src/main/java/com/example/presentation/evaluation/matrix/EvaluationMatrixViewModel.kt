@@ -1,5 +1,6 @@
 package com.example.presentation.evaluation.matrix
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -22,6 +23,7 @@ import com.example.domain.settings.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.text.Collator
@@ -199,6 +201,14 @@ class EvaluationMatrixViewModel(
             totalMeetingsHeld = data.totalMeetingsHeld,
             totalScoutsCount = data.totalScoutsCount,
             errorMessage = null
+        )
+    }.catch { throwable ->
+        Log.w("EvaluationMatrixVM", "Error observing evaluation matrix", throwable)
+        emit(
+            EvaluationMatrixUiState(
+                isLoading = false,
+                errorMessage = throwable.localizedMessage ?: "حدث خطأ أثناء تحميل مصفوفة التقييم"
+            )
         )
     }.stateIn(
         scope = viewModelScope,

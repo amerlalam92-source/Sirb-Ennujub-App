@@ -666,7 +666,7 @@ private fun ScoutItemCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -705,7 +705,7 @@ private fun ScoutItemCard(
                             text = scout.guardianName,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.End,
                             modifier = Modifier.weight(1f, fill = false)
@@ -802,12 +802,11 @@ private fun ScoutBadgeItem(
         Text(
             text = shortName,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                lineHeight = 13.sp
+                fontSize = 12.sp
             ),
             color = tint,
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
     }

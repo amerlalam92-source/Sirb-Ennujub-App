@@ -37,5 +37,6 @@ data class AuditLogUiState(
     val availableLeaders: List<Leader> = emptyList(),
     val isExportingPdf: Boolean = false,
     val selectedLog: ActivityLog? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val pdfErrorMessage: String? = null
 )

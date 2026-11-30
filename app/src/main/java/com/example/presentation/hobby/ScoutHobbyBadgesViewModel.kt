@@ -1,5 +1,6 @@
 package com.example.presentation.hobby
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,7 @@ import com.example.domain.scout.ScoutRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -44,7 +46,10 @@ class ScoutHobbyBadgesViewModel(
         ScoutHobbyBadgesUiState.Success(
             scoutName = name,
             badges = list.filter { it.badge.isActive() }
-        )
+        ) as ScoutHobbyBadgesUiState
+    }.catch { throwable ->
+        Log.w("ScoutHobbyBadgesVM", "Error observing scout hobby badges", throwable)
+        emit(ScoutHobbyBadgesUiState.Error(throwable.localizedMessage ?: "حدث خطأ غير متوقع أثناء تحميل شارات الشبل"))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),

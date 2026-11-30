@@ -78,7 +78,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class BatchMOfflineTest {
+class WriteFailureReporterAndSyncTest {
 
     private val testDispatcher = StandardTestDispatcher()
 

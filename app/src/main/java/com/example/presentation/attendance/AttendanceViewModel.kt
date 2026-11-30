@@ -922,7 +922,10 @@ class AttendanceViewModel(
                                 cachedRequiredAmounts[subStatus] = overrideAmount
                                     ?: settings?.requiredAmountFor(subStatus)
                                     ?: financeRepository.getRequiredAmountFor(activity.id, subStatus)
-                            } catch (_: Exception) {
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w("AttendanceViewModel", "Failed to load required amount for ${subStatus.key}", e)
                             }
                         }
                     }

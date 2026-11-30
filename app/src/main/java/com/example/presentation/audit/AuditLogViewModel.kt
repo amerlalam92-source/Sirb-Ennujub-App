@@ -1,6 +1,7 @@
 package com.example.presentation.audit
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,7 @@ import com.example.domain.auth.Leader
 import com.example.domain.log.ActivityLog
 import com.example.domain.log.ActivityLogRepository
 import com.example.presentation.reports.PdfExporter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -140,6 +142,10 @@ class AuditLogViewModel(
         _uiState.value = _uiState.value.copy(selectedLog = null)
     }
 
+    fun clearPdfError() {
+        _uiState.value = _uiState.value.copy(pdfErrorMessage = null)
+    }
+
     fun exportAndSharePdf(context: Context) {
         val logsToExport = _uiState.value.filteredLogs.ifEmpty { _uiState.value.allLogs }
         if (logsToExport.isEmpty()) return
@@ -151,7 +157,11 @@ class AuditLogViewModel(
                     PdfExporter.exportAuditLogPdf(logsToExport, context, terms = currentTerms)
                 }
                 PdfExporter.shareAuditLogPdf(file, context, terms = currentTerms)
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("AuditLogViewModel", "Failed to export/share audit log PDF", e)
+                _uiState.value = _uiState.value.copy(pdfErrorMessage = "تعذر تصدير أو مشاركة ملف PDF")
             } finally {
                 _uiState.value = _uiState.value.copy(isExportingPdf = false)
             }

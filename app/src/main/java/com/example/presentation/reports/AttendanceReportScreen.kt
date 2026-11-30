@@ -39,6 +39,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,10 +79,18 @@ fun AttendanceReportScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isExportingPdf by viewModel.isExportingPdf.collectAsStateWithLifecycle()
+    val pdfErrorMessage by viewModel.pdfErrorMessage.collectAsStateWithLifecycle()
     val terms = LocalAppTerms.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(pdfErrorMessage) {
+        pdfErrorMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearPdfError()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -231,7 +240,7 @@ fun AttendanceReportScreen(
                                                         text = activity.title,
                                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                         textAlign = TextAlign.Center,
-                                                        maxLines = 1,
+                                                        maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                     Spacer(modifier = Modifier.height(2.dp))
@@ -240,7 +249,7 @@ fun AttendanceReportScreen(
                                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         textAlign = TextAlign.Center,
-                                                        maxLines = 1
+                                                        maxLines = 2
                                                     )
                                                     Spacer(modifier = Modifier.height(1.dp))
                                                     Text(
@@ -250,7 +259,7 @@ fun AttendanceReportScreen(
                                                             color = MaterialTheme.colorScheme.primary
                                                         ),
                                                         textAlign = TextAlign.Center,
-                                                        maxLines = 1,
+                                                        maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                 }

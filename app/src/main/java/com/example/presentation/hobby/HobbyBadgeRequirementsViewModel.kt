@@ -1,5 +1,6 @@
 package com.example.presentation.hobby
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,7 +57,10 @@ class HobbyBadgeRequirementsViewModel(
             badge = badge,
             requirements = reqs.sortedBy { it.order },
             userMessage = msg
-        )
+        ) as HobbyBadgeRequirementsUiState
+    }.catch { throwable ->
+        Log.w("HobbyBadgeReqVM", "Error observing hobby requirements", throwable)
+        emit(HobbyBadgeRequirementsUiState.Error(throwable.localizedMessage ?: "حدث خطأ غير متوقع أثناء تحميل المتطلبات"))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),

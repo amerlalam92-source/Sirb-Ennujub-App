@@ -102,7 +102,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class BatchNOfflineTest {
+class OfflineFinancialWritesTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
@@ -550,7 +550,7 @@ class BatchNOfflineTest {
             assertEquals(1, financeUnavailableRepo.upsertSubCalls.get())
             assertEquals(1, financeUnavailableRepo.payDebtsCalls.get())
 
-            // Case 2b: In Batch Q, when prevPaid > 0 && credit > 0, ADVANCE_PAYMENT is merged into payScoutDebts's WriteBatch
+            // Case 2b: When prevPaid > 0 && credit > 0, ADVANCE_PAYMENT is merged into payScoutDebts's WriteBatch
             // (no separate upsertTransaction call). When prevPaid <= 0 && credit > 0, applyAdvancePaymentAtomically fails & retries
             // without re-dispatching upsertSubscription!
             val financeMergedRepo = TrackingFinanceRepository(listOf(oldDebt), requiredAmount = 20)

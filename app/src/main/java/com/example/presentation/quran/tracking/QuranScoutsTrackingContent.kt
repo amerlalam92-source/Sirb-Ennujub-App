@@ -3,6 +3,8 @@ package com.example.presentation.quran.tracking
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +55,7 @@ import com.example.domain.settings.replaceCustomWords
 /**
  * المحتوى التفاعلي لتبويب متابعة الأشبال وحفظهم
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuranScoutsTrackingContent(
     viewModel: QuranScoutsViewModel,
@@ -116,12 +119,12 @@ fun QuranScoutsTrackingContent(
                         .padding(innerPadding)
                 ) {
                     // شريط الفلاتر والإحصائية العلوية
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         FilterChip(
                             selected = state.selectedFilter == QuranScoutsFilter.ALL,

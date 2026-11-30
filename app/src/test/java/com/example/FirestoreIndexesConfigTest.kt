@@ -38,7 +38,7 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
-class BatchKFirestoreAndIndexesTest {
+class FirestoreIndexesConfigTest {
 
     private fun resolveIndexesFile(): File {
         val candidates = listOf(

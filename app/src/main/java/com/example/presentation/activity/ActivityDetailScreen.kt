@@ -126,6 +126,7 @@ fun ActivityDetailScreen(
     val hasRecordedAttendance = remember(attendanceRows) { attendanceRows.any { it.attendance != null } }
     val meetingNumbers by viewModel.meetingNumbers.collectAsStateWithLifecycle()
     val isExportingReportPdf by viewModel.isExportingReportPdf.collectAsStateWithLifecycle()
+    val pdfExportError by viewModel.pdfExportError.collectAsStateWithLifecycle()
     val dateSyncWarning by viewModel.dateSyncWarning.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -150,6 +151,13 @@ fun ActivityDetailScreen(
                 duration = SnackbarDuration.Long
             )
             viewModel.dismissDateSyncWarning()
+        }
+    }
+
+    LaunchedEffect(pdfExportError) {
+        pdfExportError?.let { error ->
+            snackbarHostState.showSnackbar(message = error)
+            viewModel.dismissPdfExportError()
         }
     }
 
@@ -729,7 +737,7 @@ fun ActivityDetailScreen(
                                     enabled = isEditable,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("record_attendance_activity_button"),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.secondary,

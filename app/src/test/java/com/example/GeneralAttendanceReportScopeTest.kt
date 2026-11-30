@@ -32,7 +32,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class BatchOOfflineTest {
+class GeneralAttendanceReportScopeTest {
 
     private val testDispatcher = StandardTestDispatcher()
 

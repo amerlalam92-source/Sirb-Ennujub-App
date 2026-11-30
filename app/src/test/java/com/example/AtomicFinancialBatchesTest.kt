@@ -86,7 +86,7 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class BatchQOfflineTest {
+class AtomicFinancialBatchesTest {
 
     private val testDispatcher = StandardTestDispatcher()
 

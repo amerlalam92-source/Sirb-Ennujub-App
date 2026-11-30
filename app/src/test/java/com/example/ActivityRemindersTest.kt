@@ -23,7 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class BatchROfflineTest {
+class ActivityRemindersTest {
 
     private val algiersZone: ZoneId = ZoneId.of("Africa/Algiers")
 
@@ -82,6 +82,7 @@ class BatchROfflineTest {
             title = "اجتماع",
             startDate = todayStart,
             endDate = todayStart,
+            startTime = "21:30",
             status = ActivityStatus.PLANNED.key
         )
 
@@ -360,5 +361,99 @@ class BatchROfflineTest {
         assertEquals(WorkerOutcome.SUCCESS_GIVE_UP, ActivityReminderWorkerPolicy.classifyFailure(unauthenticated, runAttemptCount = 0))
         assertEquals(WorkerOutcome.SUCCESS_GIVE_UP, ActivityReminderWorkerPolicy.classifyFailure(IllegalStateException("bad"), runAttemptCount = 0))
         assertEquals("PERMISSION_DENIED", ActivityReminderWorkerPolicy.firestoreErrorCodeOrNull(permissionDenied))
+    }
+
+    @Test
+    fun `same day reminder with valid startTime is planned before start and skipped after start`() {
+        val today = algiersMillis(2026, 6, 15, 0, 0)
+        val morningActivity = Activity(
+            id = "act-morning",
+            title = "اجتماع الصباح",
+            startDate = today,
+            endDate = today,
+            startTime = "09:00",
+            status = ActivityStatus.PLANNED.key
+        )
+
+        val beforeStart = algiersMillis(2026, 6, 15, 8, 59)
+        val afterStart = algiersMillis(2026, 6, 15, 9, 1)
+        val evening = algiersMillis(2026, 6, 15, 20, 0)
+
+        val plannedBefore = ActivityReminderPlanner.plan(
+            activities = listOf(morningActivity),
+            nowMillis = beforeStart,
+            remindDayBefore = true,
+            remindSameDay = true,
+            dedupStore = InMemoryReminderDedupStore(),
+            zoneId = algiersZone
+        )
+        assertEquals(1, plannedBefore.size)
+        assertEquals(ReminderKind.SAME_DAY, plannedBefore.first().kind)
+
+        assertTrue(
+            ActivityReminderPlanner.plan(
+                activities = listOf(morningActivity),
+                nowMillis = afterStart,
+                remindDayBefore = true,
+                remindSameDay = true,
+                dedupStore = InMemoryReminderDedupStore(),
+                zoneId = algiersZone
+            ).isEmpty()
+        )
+        assertTrue(
+            ActivityReminderPlanner.plan(
+                activities = listOf(morningActivity),
+                nowMillis = evening,
+                remindDayBefore = true,
+                remindSameDay = true,
+                dedupStore = InMemoryReminderDedupStore(),
+                zoneId = algiersZone
+            ).isEmpty()
+        )
+    }
+
+    @Test
+    fun `same day reminder without valid startTime is planned at 13_59 and skipped at 14_00`() {
+        val today = algiersMillis(2026, 6, 15, 0, 0)
+        val blankTimeActivity = Activity(
+            id = "act-no-time",
+            title = "نشاط بدون توقيت",
+            startDate = today,
+            endDate = today,
+            startTime = "",
+            status = ActivityStatus.PLANNED.key
+        )
+        val invalidTimeActivity = Activity(
+            id = "act-invalid-time",
+            title = "نشاط بتوقيت غير صالح",
+            startDate = today,
+            endDate = today,
+            startTime = "25:99",
+            status = ActivityStatus.PLANNED.key
+        )
+
+        val at1359 = algiersMillis(2026, 6, 15, 13, 59)
+        val at1400 = algiersMillis(2026, 6, 15, 14, 0)
+
+        val plannedAt1359 = ActivityReminderPlanner.plan(
+            activities = listOf(blankTimeActivity, invalidTimeActivity),
+            nowMillis = at1359,
+            remindDayBefore = true,
+            remindSameDay = true,
+            dedupStore = InMemoryReminderDedupStore(),
+            zoneId = algiersZone
+        )
+        assertEquals(listOf("act-invalid-time", "act-no-time"), plannedAt1359.map { it.activityId })
+
+        assertTrue(
+            ActivityReminderPlanner.plan(
+                activities = listOf(blankTimeActivity, invalidTimeActivity),
+                nowMillis = at1400,
+                remindDayBefore = true,
+                remindSameDay = true,
+                dedupStore = InMemoryReminderDedupStore(),
+                zoneId = algiersZone
+            ).isEmpty()
+        )
     }
 }

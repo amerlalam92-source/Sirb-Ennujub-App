@@ -15,7 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class BatchBDataAndCriteriaTest {
+class DataLoadAndEvaluationCriteriaTest {
 
     @Test
     fun `mapFirestoreErrorCodeNameToKind maps expected codes and defaults to OTHER`() {

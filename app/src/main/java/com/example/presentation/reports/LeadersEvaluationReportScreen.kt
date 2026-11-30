@@ -41,6 +41,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,9 +86,17 @@ fun LeadersEvaluationReportScreen(
     val terms = LocalAppTerms.current
     val uiState by viewModel.leadersEvaluationReportData.collectAsStateWithLifecycle()
     val isExportingPdf by viewModel.isExportingPdf.collectAsStateWithLifecycle()
+    val pdfErrorMessage by viewModel.pdfErrorMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(pdfErrorMessage) {
+        pdfErrorMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearPdfError()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

@@ -403,7 +403,7 @@ fun TrainingMeetingsRegisterScreen(
                                                                     text = "الاجتماع التدريبي $paddedNumber",
                                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                                     textAlign = TextAlign.Center,
-                                                                    maxLines = 1,
+                                                                    maxLines = 2,
                                                                     overflow = TextOverflow.Ellipsis
                                                                 )
                                                                 Spacer(modifier = Modifier.height(2.dp))
@@ -412,7 +412,7 @@ fun TrainingMeetingsRegisterScreen(
                                                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
                                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                                     textAlign = TextAlign.Center,
-                                                                    maxLines = 1
+                                                                    maxLines = 2
                                                                 )
                                                             }
                                                         }

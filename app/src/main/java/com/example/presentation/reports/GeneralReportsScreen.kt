@@ -35,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -108,8 +107,6 @@ fun GeneralReportsScreen(
                     icon = Icons.Default.CheckCircle,
                     iconContainerColor = Color(0xFF2E7D32).copy(alpha = 0.18f),
                     iconTint = Color(0xFF2E7D32),
-                    badgeText = "جاهز",
-                    badgeColor = Color(0xFF2E7D32),
                     testTag = "report_card_attendance",
                     onClick = onNavigateToAttendanceReport
                 )
@@ -123,8 +120,6 @@ fun GeneralReportsScreen(
                     icon = Icons.Default.Event,
                     iconContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                     iconTint = MaterialTheme.colorScheme.primary,
-                    badgeText = "جاهز",
-                    badgeColor = MaterialTheme.colorScheme.primary,
                     testTag = "report_card_activities",
                     onClick = onNavigateToActivitiesReport
                 )
@@ -138,8 +133,6 @@ fun GeneralReportsScreen(
                     icon = Icons.Default.WorkspacePremium,
                     iconContainerColor = Color(0xFFF57C00).copy(alpha = 0.18f),
                     iconTint = Color(0xFFF57C00),
-                    badgeText = "جاهز",
-                    badgeColor = Color(0xFFF57C00),
                     testTag = "report_card_progress",
                     onClick = onNavigateToProgressReport
                 )
@@ -153,8 +146,6 @@ fun GeneralReportsScreen(
                     icon = Icons.Default.Assessment,
                     iconContainerColor = Color(0xFF7B1FA2).copy(alpha = 0.18f),
                     iconTint = Color(0xFF7B1FA2),
-                    badgeText = "جاهز",
-                    badgeColor = Color(0xFF7B1FA2),
                     testTag = "report_card_evaluation",
                     onClick = onNavigateToEvaluationMatrix
                 )
@@ -168,8 +159,6 @@ fun GeneralReportsScreen(
                     icon = Icons.Default.Group,
                     iconContainerColor = Color(0xFF00838F).copy(alpha = 0.18f),
                     iconTint = Color(0xFF00838F),
-                    badgeText = "جاهز",
-                    badgeColor = Color(0xFF00838F),
                     testTag = "report_card_leaders",
                     onClick = onNavigateToLeadersEvaluationReport
                 )
@@ -183,8 +172,6 @@ fun GeneralReportsScreen(
                     icon = Icons.Default.History,
                     iconContainerColor = Color(0xFF455A64).copy(alpha = 0.18f),
                     iconTint = Color(0xFF455A64),
-                    badgeText = "جاهز",
-                    badgeColor = Color(0xFF455A64),
                     testTag = "report_card_audit_log",
                     onClick = onNavigateToAuditLog
                 )
@@ -203,8 +190,6 @@ private fun ReportCategoryCard(
     icon: ImageVector,
     iconContainerColor: Color,
     iconTint: Color,
-    badgeText: String,
-    badgeColor: Color,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -249,32 +234,13 @@ private fun ReportCategoryCard(
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-
-                    // شارة الحالة
-                    Surface(
-                        color = badgeColor.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = badgeColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
                 Spacer(modifier = Modifier.height(6.dp))
 

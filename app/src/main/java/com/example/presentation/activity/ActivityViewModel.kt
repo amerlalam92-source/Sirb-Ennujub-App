@@ -1,6 +1,7 @@
 package com.example.presentation.activity
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -101,6 +102,13 @@ class ActivityViewModel(
     private val _isExportingReportPdf = MutableStateFlow(false)
     val isExportingReportPdf: StateFlow<Boolean> = _isExportingReportPdf.asStateFlow()
 
+    private val _pdfExportError = MutableStateFlow<String?>(null)
+    val pdfExportError: StateFlow<String?> = _pdfExportError.asStateFlow()
+
+    fun dismissPdfExportError() {
+        _pdfExportError.value = null
+    }
+
     fun shareActivityFullReport(context: Context, activity: Activity) {
         if (_isExportingReportPdf.value) return
         viewModelScope.launch {
@@ -117,7 +125,9 @@ class ActivityViewModel(
                 com.example.presentation.reports.PdfExporter.shareActivityPdf(file, activity.title, context, terms = currentTerms)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e("ActivityViewModel", "Failed to export/share activity PDF", e)
+                _pdfExportError.value = "تعذر تصدير أو مشاركة ملف PDF"
             } finally {
                 _isExportingReportPdf.value = false
             }

@@ -1,6 +1,7 @@
 package com.example.presentation.finance.reports
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -51,13 +53,19 @@ class ActivityFinancialReportsViewModel(
     init {
         termsRepository?.observeTerms()?.let { flow ->
             viewModelScope.launch {
-                flow.collect { currentTerms = it }
+                flow.catch { throwable ->
+                    Log.w("ActivityFinReportsVM", "Error observing terms", throwable)
+                }.collect { currentTerms = it }
             }
         }
     }
 
     val activities: StateFlow<List<Activity>?> = activityRepository.observeActivities()
         .map { list -> list.sortedByDescending { it.startDate } }
+        .catch { throwable ->
+            Log.w("ActivityFinReportsVM", "Error observing activities", throwable)
+            emit(emptyList())
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),

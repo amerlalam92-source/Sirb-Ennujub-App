@@ -126,7 +126,7 @@ fun ScoutPickerDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(140.dp),
+                            .heightIn(min = 140.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(

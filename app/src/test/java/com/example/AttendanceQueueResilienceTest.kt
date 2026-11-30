@@ -52,7 +52,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class BatchLOfflineTest {
+class AttendanceQueueResilienceTest {
 
     private val testDispatcher = StandardTestDispatcher()
 

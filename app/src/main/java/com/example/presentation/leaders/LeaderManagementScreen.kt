@@ -367,7 +367,7 @@ private fun PendingLeaderCard(
                         text = leader.fullName.ifBlank { "قائد كشفي" },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (leader.email.isNotBlank()) {
@@ -375,7 +375,7 @@ private fun PendingLeaderCard(
                             text = leader.email,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -512,8 +512,9 @@ private fun ApprovedLeaderCard(
                             text = leader.fullName.ifBlank { "قائد كشفي" },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (leader.isMainLeader) {
                             Spacer(modifier = Modifier.width(8.dp))
@@ -535,7 +536,7 @@ private fun ApprovedLeaderCard(
                             text = leader.email,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

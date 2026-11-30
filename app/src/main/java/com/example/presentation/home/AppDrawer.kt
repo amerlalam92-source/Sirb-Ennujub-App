@@ -94,7 +94,7 @@ fun AppDrawerContent(
 
                 Spacer(modifier = Modifier.width(14.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = replaceCustomWords(stringResource(id = R.string.app_name), terms),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),

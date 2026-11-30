@@ -400,6 +400,7 @@ private fun SingleBadgeSummaryHeader(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -437,6 +438,8 @@ private fun SingleBadgeSummaryHeader(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(12.dp))
 
                 // النسبة المئوية بخط كبير
                 Text(

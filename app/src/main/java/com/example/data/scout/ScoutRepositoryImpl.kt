@@ -1,5 +1,6 @@
 package com.example.data.scout
 
+import android.util.Log
 import com.example.data.common.singleShotResultCallback
 import com.example.data.log.ActivityLogDataSource
 import com.example.domain.auth.AuthRepository
@@ -220,7 +221,8 @@ class ScoutRepositoryImpl(
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w("ScoutRepositoryImpl", "Failed to log addCreditToScout activity", e)
             }
         } else {
             val err = result.exceptionOrNull() ?: Exception("فشل تحديث الرصيد المقدم")
@@ -283,7 +285,8 @@ class ScoutRepositoryImpl(
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w("ScoutRepositoryImpl", "Failed to log deductCreditFromScout activity", e)
             }
         } else {
             val err = result.exceptionOrNull() ?: Exception("فشل خصم الرصيد المقدم")

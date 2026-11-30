@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -202,6 +204,13 @@ class GeneralReportsViewModel(
 
     private val _isExportingPdf = MutableStateFlow(false)
     val isExportingPdf: StateFlow<Boolean> = _isExportingPdf.asStateFlow()
+
+    private val _pdfErrorMessage = MutableStateFlow<String?>(null)
+    val pdfErrorMessage: StateFlow<String?> = _pdfErrorMessage.asStateFlow()
+
+    fun clearPdfError() {
+        _pdfErrorMessage.value = null
+    }
 
     private var currentTerms = com.example.domain.settings.CustomTerms()
 
@@ -464,7 +473,11 @@ class GeneralReportsViewModel(
                     )
                 }
                 PdfExporter.shareGeneralAttendancePdf(file, context, terms = currentTerms)
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("GeneralReportsVM", "Failed to export/share attendance PDF", e)
+                _pdfErrorMessage.value = "تعذر تصدير أو مشاركة ملف PDF"
             } finally {
                 _isExportingPdf.value = false
             }
@@ -501,7 +514,11 @@ class GeneralReportsViewModel(
                     )
                 }
                 PdfExporter.shareActivitiesReportPdf(file, context, terms = currentTerms)
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("GeneralReportsVM", "Failed to export/share activities PDF", e)
+                _pdfErrorMessage.value = "تعذر تصدير أو مشاركة ملف PDF"
             } finally {
                 _isExportingPdf.value = false
             }
@@ -537,7 +554,11 @@ class GeneralReportsViewModel(
                     )
                 }
                 PdfExporter.shareProgressReportPdf(file, context, terms = currentTerms)
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("GeneralReportsVM", "Failed to export/share progress PDF", e)
+                _pdfErrorMessage.value = "تعذر تصدير أو مشاركة ملف PDF"
             } finally {
                 _isExportingPdf.value = false
             }
@@ -582,7 +603,11 @@ class GeneralReportsViewModel(
                     )
                 }
                 PdfExporter.shareLeadersEvaluationPdf(file, context, terms = currentTerms)
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("GeneralReportsVM", "Failed to export/share leaders evaluation PDF", e)
+                _pdfErrorMessage.value = "تعذر تصدير أو مشاركة ملف PDF"
             } finally {
                 _isExportingPdf.value = false
             }
