@@ -8,7 +8,9 @@ import com.example.domain.attendance.Attendance
 import com.example.domain.attendance.AttendanceRepository
 import com.example.domain.attendance.AttendanceStatus
 import com.example.domain.auth.AuthRepository
+import com.example.domain.auth.Leader
 import com.example.domain.evaluation.EvaluationRepository
+import com.example.domain.evaluation.ScoutEvaluation
 import com.example.domain.hobby.HobbyBadgeRepository
 import com.example.domain.progress.ProgressRepository
 import com.example.domain.scout.Scout
@@ -190,5 +192,83 @@ class GeneralAttendanceReportScopeTest {
         assertEquals(listOf("ce1", "tm2", "tr1", "tm1"), state.pastActivitiesDescending.map { it.id })
         assertEquals(2, state.getScoutTotalAttendance("s1"))
         assertEquals(100.0, state.getScoutAttendancePercentage("s1"), 0.01)
+    }
+
+    @Test
+    fun `leadersEvaluationReportData includes only approved leaders and ignores pending rejected or deleted leaders`() = runTest {
+        val scout = Scout(id = "s1", name = "أمين", surname = "سالم")
+        val approvedLeader = Leader(uid = "l_approved", fullName = "القائد المعتمد", status = "approved")
+        val pendingLeader = Leader(uid = "l_pending", fullName = "القائد المعلق", status = "pending")
+        val rejectedLeader = Leader(uid = "l_rejected", fullName = "القائد المرفوض", status = "rejected")
+        val blankUidLeader = Leader(uid = "", fullName = "بدون معرف", status = "approved")
+
+        val evaluations = listOf(
+            ScoutEvaluation(
+                id = "s1_act1_l_approved",
+                scoutId = "s1",
+                activityId = "act1",
+                leaderId = "l_approved",
+                leaderName = "القائد المعتمد",
+                criteriaScores = mapOf("c1" to 18)
+            ),
+            ScoutEvaluation(
+                id = "s1_act1_l_pending",
+                scoutId = "s1",
+                activityId = "act1",
+                leaderId = "l_pending",
+                leaderName = "القائد المعلق",
+                criteriaScores = mapOf("c1" to 15)
+            ),
+            ScoutEvaluation(
+                id = "s1_act1_l_rejected",
+                scoutId = "s1",
+                activityId = "act1",
+                leaderId = "l_rejected",
+                leaderName = "القائد المرفوض",
+                criteriaScores = mapOf("c1" to 14)
+            ),
+            ScoutEvaluation(
+                id = "s1_act1_l_deleted",
+                scoutId = "s1",
+                activityId = "act1",
+                leaderId = "l_deleted",
+                leaderName = "القائد المحذوف",
+                criteriaScores = mapOf("c1" to 16)
+            )
+        )
+
+        val scoutRepo = mock(ScoutRepository::class.java)
+        val activityRepo = mock(ActivityRepository::class.java)
+        val attendanceRepo = mock(AttendanceRepository::class.java)
+        val progressRepo = mock(ProgressRepository::class.java)
+        val hobbyRepo = mock(HobbyBadgeRepository::class.java)
+        val evaluationRepo = mock(EvaluationRepository::class.java)
+        val authRepo = mock(AuthRepository::class.java)
+
+        `when`(scoutRepo.observeScouts()).thenReturn(flowOf(listOf(scout)))
+        `when`(activityRepo.observeActivities()).thenReturn(flowOf(emptyList()))
+        `when`(attendanceRepo.observeAllAttendance(anyLong())).thenReturn(flowOf(emptyList()))
+        `when`(progressRepo.observeAllScoutBadges()).thenReturn(flowOf(emptyList()))
+        `when`(hobbyRepo.observeAllHobbyBadgesGranted()).thenReturn(flowOf(emptyList()))
+        `when`(evaluationRepo.observeAllEvaluations()).thenReturn(flowOf(evaluations))
+        `when`(authRepo.observeAllLeaders()).thenReturn(
+            flowOf(listOf(approvedLeader, pendingLeader, rejectedLeader, blankUidLeader))
+        )
+
+        val viewModel = GeneralReportsViewModel(
+            scoutRepository = scoutRepo,
+            activityRepository = activityRepo,
+            attendanceRepository = attendanceRepo,
+            progressRepository = progressRepo,
+            hobbyBadgeRepository = hobbyRepo,
+            evaluationRepository = evaluationRepo,
+            authRepository = authRepo
+        )
+
+        advanceUntilIdle()
+
+        val reportState = viewModel.leadersEvaluationReportData.value
+        assertEquals(listOf("l_approved"), reportState.leaders.map { it.id })
+        assertEquals(listOf("القائد المعتمد"), reportState.leaders.map { it.name })
     }
 }

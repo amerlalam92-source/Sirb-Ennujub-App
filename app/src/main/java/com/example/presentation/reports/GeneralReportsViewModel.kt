@@ -368,26 +368,25 @@ class GeneralReportsViewModel(
                     !it.activityId.startsWith("TERM_") && it.scoutId in activeScoutIds
                 }
 
-                // دمج جميع القادة المسجلين في النظام مع أي قادة وردت تقييماتهم
+                // الاقتصار على القادة المعتمدين فقط في تقرير تقييم القادة
                 val leadersMap = mutableMapOf<String, EvaluatingLeader>()
 
-                // 1. إضافة كافة القادة المسجلين في مجموعة leaders
-                registeredLeaders.forEach { leader ->
-                    val effectiveName = leader.fullName.ifBlank { "قائد" }
-                    leadersMap[leader.uid] = EvaluatingLeader(
-                        id = leader.uid,
-                        name = effectiveName
-                    )
-                }
-
-                // 2. إضافة أي قادة إضافيين وردت لهم تقييمات سابقة
-                activityEvaluations.forEach { eval ->
-                    if (!leadersMap.containsKey(eval.leaderId)) {
-                        val evalLeaderName = eval.leaderName.ifBlank { "قائد" }
-                        leadersMap[eval.leaderId] = EvaluatingLeader(
-                            id = eval.leaderId,
-                            name = evalLeaderName
+                // 1. إضافة القادة المعتمدين فقط من مجموعة leaders
+                registeredLeaders
+                    .filter { it.uid.isNotBlank() && it.status == "approved" }
+                    .forEach { leader ->
+                        val effectiveName = leader.fullName.ifBlank { "قائد" }
+                        leadersMap[leader.uid] = EvaluatingLeader(
+                            id = leader.uid,
+                            name = effectiveName
                         )
+                    }
+
+                // 2. عدم إضافة قادة من التقييمات السابقة ما لم يكونوا ضمن القادة المعتمدين في leadersMap
+                activityEvaluations.forEach { eval ->
+                    val existing = leadersMap[eval.leaderId] ?: return@forEach
+                    if (existing.name == "قائد" && eval.leaderName.isNotBlank()) {
+                        leadersMap[eval.leaderId] = existing.copy(name = eval.leaderName)
                     }
                 }
 
