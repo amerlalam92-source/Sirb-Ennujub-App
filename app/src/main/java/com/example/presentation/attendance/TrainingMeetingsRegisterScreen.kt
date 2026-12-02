@@ -385,7 +385,7 @@ fun TrainingMeetingsRegisterScreen(
                                                 chronologicalMeetings.forEach { meeting ->
                                                     val paddedNumber = String.format(AppLocale.AR_DZ, "%02d", meeting.number)
                                                     val dateFormatted = if (meeting.activity.startDate > 0) {
-                                                        val sdf = SimpleDateFormat("dd/MM/yyyy", AppLocale.AR_DZ)
+                                                        val sdf = com.example.domain.common.AppTimeZone.newDateFormat("dd/MM/yyyy", AppLocale.AR_DZ)
                                                         sdf.format(Date(meeting.activity.startDate))
                                                     } else {
                                                         "—"

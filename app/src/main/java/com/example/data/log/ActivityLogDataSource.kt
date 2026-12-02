@@ -43,28 +43,21 @@ class ActivityLogDataSource(
     ) {
         logScope.launch {
             try {
-                val logEntry = hashMapOf<String, Any?>(
-                    "timestamp" to System.currentTimeMillis(),
-                    "userId" to userId,
-                    "userName" to userName,
-                    "action" to action,
-                    "targetType" to targetType,
-                    "targetId" to targetId,
-                    "targetName" to targetName
-                )
-                if (!details.isNullOrBlank()) {
-                    logEntry["details"] = details
-                }
-                if (!unitId.isNullOrBlank()) {
-                    logEntry["unitId"] = unitId
-                }
-                if (meta != null) {
-                    logEntry["meta"] = meta
-                }
+                val logEntry = ActivityLogEntryBuilder.build(
+                    userId = userId,
+                    userName = userName,
+                    action = action,
+                    targetType = targetType,
+                    targetId = targetId,
+                    targetName = targetName,
+                    details = details,
+                    meta = meta,
+                    unitId = unitId
+                ) ?: return@launch
                 firestore.collection(COLLECTION_NAME)
                     .add(logEntry)
                     .addOnSuccessListener {
-                        Log.d(TAG, "Activity recorded: $action on $targetType ($targetName)")
+                        Log.d(TAG, "Activity recorded: $action on $targetType targetId=$targetId")
                     }
                     .addOnFailureListener { e ->
                         Log.w(TAG, "Failed to record activity log (non-fatal): ${e.message}")

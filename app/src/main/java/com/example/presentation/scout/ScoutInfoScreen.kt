@@ -70,9 +70,9 @@ import com.example.presentation.common.LocalAppTerms
 import com.example.presentation.common.replaceCustomWords
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.common.AppTimeZone
 import com.example.domain.scout.Scout
 import com.example.presentation.common.AppLocale
-import java.text.SimpleDateFormat
 import java.util.Date
 
 /**
@@ -95,8 +95,8 @@ fun ScoutInfoScreen(
         onNavigateBack()
     }
 
-    val dateFormatter = remember { SimpleDateFormat("yyyy/MM/dd", AppLocale.AR_DZ) }
-    val timeFormatter = remember { SimpleDateFormat("yyyy/MM/dd HH:mm", AppLocale.AR_DZ) }
+    val dateFormatter = remember { AppTimeZone.newDateFormat("yyyy/MM/dd", AppLocale.AR_DZ) }
+    val timeFormatter = remember { AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", AppLocale.AR_DZ) }
     var showPhonePicker by remember { mutableStateOf(false) }
 
     Scaffold(

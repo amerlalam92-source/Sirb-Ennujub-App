@@ -54,8 +54,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.common.AppTimeZone
 import com.example.presentation.common.AppLocale
-import java.text.SimpleDateFormat
 import java.util.Date
 
 /**
@@ -239,7 +239,7 @@ private fun ActivitySubscriptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dateFormatter = SimpleDateFormat("dd MMMM yyyy", AppLocale.AR_DZ)
+    val dateFormatter = AppTimeZone.newDateFormat("dd MMMM yyyy", AppLocale.AR_DZ)
     val formattedDate = if (summary.activityDate > 0) {
         dateFormatter.format(Date(summary.activityDate))
     } else {

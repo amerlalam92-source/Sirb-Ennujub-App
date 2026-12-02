@@ -357,7 +357,7 @@ private fun DonationCard(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val dateFormat = remember { SimpleDateFormat("d MMMM yyyy", AppLocale.AR_DZ) }
+    val dateFormat = remember { com.example.domain.common.AppTimeZone.newDateFormat("d MMMM yyyy", AppLocale.AR_DZ) }
     val formattedDate = remember(transaction.date) { dateFormat.format(Date(transaction.date)) }
 
     val donorText = if (!transaction.source.isNullOrBlank()) {

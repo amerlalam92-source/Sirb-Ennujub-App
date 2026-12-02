@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.common.AppTimeZone
 import com.example.presentation.common.AppAlertDialog
 import java.util.Calendar
 
@@ -39,10 +40,10 @@ import java.util.Calendar
 fun YearPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (year: Int) -> Unit,
-    initialYear: Int = Calendar.getInstance().get(Calendar.YEAR),
+    initialYear: Int = AppTimeZone.newCalendar().get(Calendar.YEAR),
     modifier: Modifier = Modifier
 ) {
-    val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+    val currentYear = AppTimeZone.newCalendar().get(Calendar.YEAR)
     val years = listOf(currentYear, currentYear - 1, currentYear - 2, currentYear - 3)
 
     var selectedYear by remember { mutableIntStateOf(initialYear) }

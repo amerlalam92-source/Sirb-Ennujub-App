@@ -1,6 +1,7 @@
 package com.example.data.finance
 
 import android.util.Log
+import com.example.data.common.FirestoreSeedingPolicy
 import com.example.data.common.attachServerResultListeners
 import com.example.data.common.singleShotResultCallback
 import com.example.data.firestore.safeBoolean
@@ -21,6 +22,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -369,21 +371,27 @@ class FinanceFirestoreDataSource(
     // Settings (إعدادات المالية)
     // =============================================================
 
+    private fun defaultFinanceSettings(): FinanceSettings = FinanceSettings(
+        presentAmount = 20,
+        lateAmount = 30,
+        veryLateAmount = 40,
+        absentExcusedAmount = 20,
+        absentUnexcusedAmount = 50,
+        openingBalance = 0,
+        currency = "دج"
+    )
+
     fun observeSettings(unitId: String? = null): Flow<FinanceSettings> = callbackFlow {
         val docRef = getSettingsDoc(unitId)
         val listenerRegistration = docRef.addSnapshotListener { snapshot, error ->
-            if (error != null || snapshot == null || !snapshot.exists()) {
-                val defaults = FinanceSettings(
-                    presentAmount = 20,
-                    lateAmount = 30,
-                    veryLateAmount = 40,
-                    absentExcusedAmount = 20,
-                    absentUnexcusedAmount = 50,
-                    openingBalance = 0,
-                    currency = "دج"
-                )
-                // إذا لم تكن الإعدادات موجودة مسبقاً، نقوم بتهيئتها افتراضياً
-                if (snapshot != null && !snapshot.exists()) {
+            if (error != null) {
+                trySend(defaultFinanceSettings())
+                return@addSnapshotListener
+            }
+            if (snapshot == null || !snapshot.exists()) {
+                val defaults = defaultFinanceSettings()
+                // لا نهيّئ الإعدادات افتراضياً إلا بعد تأكيد الخادم عدم وجود الوثيقة (وليس من الكاش)
+                if (snapshot != null && FirestoreSeedingPolicy.shouldSeedDefaults(snapshot.exists(), snapshot.metadata.isFromCache)) {
                     docRef.set(mapSettingsToMap(defaults))
                 }
                 trySend(defaults)
@@ -401,33 +409,27 @@ class FinanceFirestoreDataSource(
 
     suspend fun getSettings(unitId: String? = null): FinanceSettings {
         val docRef = getSettingsDoc(unitId)
+        val defaults = defaultFinanceSettings()
         return try {
             val doc = docRef.get().await()
             if (doc.exists()) {
                 mapDocumentToSettings(doc)
-            } else {
-                val defaults = FinanceSettings(
-                    presentAmount = 20,
-                    lateAmount = 30,
-                    veryLateAmount = 40,
-                    absentExcusedAmount = 20,
-                    absentUnexcusedAmount = 50,
-                    openingBalance = 0,
-                    currency = "دج"
-                )
+            } else if (FirestoreSeedingPolicy.shouldSeedDefaults(doc.exists(), doc.metadata.isFromCache)) {
                 docRef.set(mapSettingsToMap(defaults)).await()
                 defaults
+            } else {
+                val serverDoc = docRef.get(Source.SERVER).await()
+                if (serverDoc.exists()) {
+                    mapDocumentToSettings(serverDoc)
+                } else if (FirestoreSeedingPolicy.shouldSeedDefaults(serverDoc.exists(), serverDoc.metadata.isFromCache)) {
+                    docRef.set(mapSettingsToMap(defaults)).await()
+                    defaults
+                } else {
+                    defaults
+                }
             }
         } catch (_: Exception) {
-            FinanceSettings(
-                presentAmount = 20,
-                lateAmount = 30,
-                veryLateAmount = 40,
-                absentExcusedAmount = 20,
-                absentUnexcusedAmount = 50,
-                openingBalance = 0,
-                currency = "دج"
-            )
+            defaults
         }
     }
 

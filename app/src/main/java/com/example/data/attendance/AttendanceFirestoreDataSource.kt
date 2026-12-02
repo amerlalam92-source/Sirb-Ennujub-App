@@ -2,6 +2,7 @@ package com.example.data.attendance
 
 import android.util.Log
 import com.example.data.common.DataLoadErrorReporter
+import com.example.data.common.FirestoreSeedingPolicy
 import com.example.data.common.ListenerFallbackState
 import com.example.data.common.attachServerResultListeners
 import com.example.data.common.singleShotResultCallback
@@ -246,9 +247,11 @@ class AttendanceFirestoreDataSource(
             if (snapshot != null && snapshot.exists()) {
                 trySend(mapDocumentToSettings(snapshot))
             } else {
-                // إنشاء الإعدادات الافتراضية تلقائياً
+                // لا نهيّئ الإعدادات الافتراضية إلا بعد تأكيد الخادم عدم وجود الوثيقة (وليس من الكاش)
                 val defaultSettings = AttendancePointsSettings()
-                settingsDoc.set(mapSettingsToMap(defaultSettings))
+                if (snapshot != null && FirestoreSeedingPolicy.shouldSeedDefaults(snapshot.exists(), snapshot.metadata.isFromCache)) {
+                    settingsDoc.set(mapSettingsToMap(defaultSettings))
+                }
                 trySend(defaultSettings)
             }
         }

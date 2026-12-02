@@ -1,6 +1,7 @@
 package com.example.presentation.scout
 
 import androidx.annotation.StringRes
+import com.example.domain.common.AppTimeZone
 import com.example.domain.progress.BadgeLevel
 import com.example.domain.scout.Scout
 import java.util.Calendar
@@ -57,7 +58,7 @@ data class ScoutFormUiState(
     val guardianRelation: String = Scout.RELATION_FATHER,
     val address: String = "",
     val school: String = "",
-    val joinYear: Int = Calendar.getInstance().get(Calendar.YEAR),
+    val joinYear: Int = AppTimeZone.newCalendar().get(Calendar.YEAR),
     val status: String = Scout.STATUS_ACTIVE,
     val notes: String = "",
     val isLoading: Boolean = false,

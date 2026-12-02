@@ -1,5 +1,6 @@
 package com.example.domain.activity
 
+import com.example.domain.common.AppTimeZone
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
@@ -45,7 +46,7 @@ data class Activity(
      * هل النشاط قادم أو جاري اليوم؟ (تاريخ نهايته >= بداية اليوم الحالي)
      */
     fun isUpcoming(): Boolean {
-        val todayStart = Calendar.getInstance().apply {
+        val todayStart = AppTimeZone.newCalendar().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
@@ -65,8 +66,8 @@ data class Activity(
      * هل يمتد النشاط لعدة أيام؟
      */
     fun isMultiDay(): Boolean {
-        val calStart = Calendar.getInstance().apply { timeInMillis = startDate }
-        val calEnd = Calendar.getInstance().apply { timeInMillis = endDate }
+        val calStart = AppTimeZone.newCalendar(startDate)
+        val calEnd = AppTimeZone.newCalendar(endDate)
         return calStart.get(Calendar.YEAR) != calEnd.get(Calendar.YEAR) ||
                 calStart.get(Calendar.DAY_OF_YEAR) != calEnd.get(Calendar.DAY_OF_YEAR)
     }

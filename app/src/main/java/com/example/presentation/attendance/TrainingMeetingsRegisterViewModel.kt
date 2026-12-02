@@ -22,7 +22,7 @@ class TrainingMeetingsRegisterViewModel(
     getTrainingMeetingsRegisterUseCase: GetTrainingMeetingsRegisterUseCase
 ) : ViewModel() {
 
-    private val shortDateFormatter = SimpleDateFormat("d/M", com.example.presentation.common.AppLocale.AR_DZ)
+    private val shortDateFormatter = com.example.domain.common.AppTimeZone.newDateFormat("d/M", com.example.presentation.common.AppLocale.AR_DZ)
 
     val uiState: StateFlow<TrainingMeetingsRegisterUiState> =
         getTrainingMeetingsRegisterUseCase(AttendanceRepository.defaultScoutingYearStart())

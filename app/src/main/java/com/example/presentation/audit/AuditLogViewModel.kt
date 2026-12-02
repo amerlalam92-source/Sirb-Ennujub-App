@@ -175,7 +175,7 @@ class AuditLogViewModel(
         leader: Leader?
     ): List<ActivityLog> {
         val now = System.currentTimeMillis()
-        val calendar = Calendar.getInstance()
+        val calendar = com.example.domain.common.AppTimeZone.newCalendar()
 
         // حساب بداية اليوم
         calendar.timeInMillis = now

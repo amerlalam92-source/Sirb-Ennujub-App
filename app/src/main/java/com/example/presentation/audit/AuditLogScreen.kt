@@ -726,10 +726,10 @@ private fun getTargetDisplayText(log: ActivityLog, terms: com.example.domain.set
 private fun formatAuditTimestamp(timestamp: Long): String {
     if (timestamp <= 0L) return "—"
 
-    val now = Calendar.getInstance()
-    val timeCal = Calendar.getInstance().apply { timeInMillis = timestamp }
+    val now = com.example.domain.common.AppTimeZone.newCalendar()
+    val timeCal = com.example.domain.common.AppTimeZone.newCalendar(timestamp)
 
-    val timeFormatter = SimpleDateFormat("hh:mm a", AppLocale.AR_DZ)
+    val timeFormatter = com.example.domain.common.AppTimeZone.newDateFormat("hh:mm a", AppLocale.AR_DZ)
     val timeStr = timeFormatter.format(Date(timestamp))
 
     val isSameDay = now.get(Calendar.YEAR) == timeCal.get(Calendar.YEAR) &&
@@ -739,7 +739,7 @@ private fun formatAuditTimestamp(timestamp: Long): String {
         return "اليوم $timeStr"
     }
 
-    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val yesterday = com.example.domain.common.AppTimeZone.newCalendar().apply { add(Calendar.DAY_OF_YEAR, -1) }
     val isYesterday = yesterday.get(Calendar.YEAR) == timeCal.get(Calendar.YEAR) &&
             yesterday.get(Calendar.DAY_OF_YEAR) == timeCal.get(Calendar.DAY_OF_YEAR)
 
@@ -747,7 +747,7 @@ private fun formatAuditTimestamp(timestamp: Long): String {
         return "أمس $timeStr"
     }
 
-    val fullDateFormatter = SimpleDateFormat("dd MMMM yyyy، hh:mm a", AppLocale.AR_DZ)
+    val fullDateFormatter = com.example.domain.common.AppTimeZone.newDateFormat("dd MMMM yyyy، hh:mm a", AppLocale.AR_DZ)
     return fullDateFormatter.format(Date(timestamp))
 }
 
@@ -756,6 +756,6 @@ private fun formatAuditTimestamp(timestamp: Long): String {
  */
 private fun formatAuditTimestampFull(timestamp: Long): String {
     if (timestamp <= 0L) return "—"
-    val fullDateFormatter = SimpleDateFormat("dd MMMM yyyy، hh:mm a", AppLocale.AR_DZ)
+    val fullDateFormatter = com.example.domain.common.AppTimeZone.newDateFormat("dd MMMM yyyy، hh:mm a", AppLocale.AR_DZ)
     return fullDateFormatter.format(Date(timestamp))
 }

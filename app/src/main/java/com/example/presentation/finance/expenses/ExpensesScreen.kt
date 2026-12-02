@@ -379,7 +379,7 @@ private fun ExpenseItemCard(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val dateFormat = remember { SimpleDateFormat("d MMMM yyyy", AppLocale.AR_DZ) }
+    val dateFormat = remember { com.example.domain.common.AppTimeZone.newDateFormat("d MMMM yyyy", AppLocale.AR_DZ) }
     val formattedDate = remember(expense.date) { dateFormat.format(Date(expense.date)) }
 
     Card(

@@ -18,6 +18,7 @@ import com.example.R
 import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityType
 import com.example.domain.auth.Leader
+import com.example.domain.common.AppTimeZone
 import com.example.domain.finance.ExpenseCategory
 import com.example.domain.finance.FinanceContribution
 import com.example.domain.finance.FinanceSubscription
@@ -50,7 +51,8 @@ import java.util.Locale
  */
 object PdfExporter {
 
-    private val dateFormatter = SimpleDateFormat("EEEE d MMMM yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+    private fun dateFormatter(): SimpleDateFormat =
+        AppTimeZone.newDateFormat("EEEE d MMMM yyyy", com.example.presentation.common.AppLocale.AR_DZ)
 
     var currentLogoBase64: String? = null
     var currentTerms: CustomTerms? = null
@@ -367,7 +369,7 @@ object PdfExporter {
             canvas.drawText("ما شاء الله! لا توجد أي غيابات مسجلة لـ${terms.scoutSingularDefinite} حتى الآن.", 540f, yPos, textPaint)
         } else {
             for (item in filteredMissedActivities.take(12)) {
-                val dateStr = if (item.date > 0) SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ).format(Date(item.date)) else ""
+                val dateStr = if (item.date > 0) AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ).format(Date(item.date)) else ""
                 val statusStr = item.status.arabicLabel
                 canvas.drawText("• ${item.title} ($statusStr) — $dateStr", 540f, yPos, textPaint)
                 yPos += 22f
@@ -383,7 +385,7 @@ object PdfExporter {
             isAntiAlias = true
             textAlign = Paint.Align.RIGHT
         }
-        val nowStr = dateFormatter.format(Date())
+        val nowStr = dateFormatter().format(Date())
         canvas.drawText("تاريخ استخراج الوثيقة: $nowStr", 555f, 808f, footerPaint)
         canvas.drawText("وثيقة كشفية صادرة عن تطبيق ${terms.groupName} ${terms.unitNameDefinite} المعتمد", 200f, 808f, footerPaint)
     }
@@ -598,7 +600,7 @@ object PdfExporter {
         }
 
         val activeTransactions = transactions.filter { !it.isRolledBack }
-        val cal = Calendar.getInstance()
+        val cal = AppTimeZone.newCalendar()
         val monthTransactions = activeTransactions.filter { tx ->
             cal.timeInMillis = tx.date
             val m = cal.get(Calendar.MONTH) + 1
@@ -719,7 +721,7 @@ object PdfExporter {
             typeface = cairoTypeface
             isAntiAlias = true
         }
-        val rowDateFmt = SimpleDateFormat("MM/dd", Locale.US)
+        val rowDateFmt = AppTimeZone.newDateFormat("MM/dd", Locale.US)
         val rowLineHeight = 13f
 
         val preparedRows = finalTableTransactions.map { tx ->
@@ -1088,7 +1090,7 @@ object PdfExporter {
         }
         val boldCairo = Typeface.create(cairoTypeface, Typeface.BOLD)
 
-        val cal = Calendar.getInstance()
+        val cal = AppTimeZone.newCalendar()
         val activeTransactions = transactions.filter { !it.isRolledBack }
         val yearTransactions = activeTransactions.filter { tx ->
             cal.timeInMillis = tx.date
@@ -1567,7 +1569,7 @@ object PdfExporter {
 
         // Footer
         canvas.drawLine(40f, 800f, 555f, 800f, Paint().apply { color = Color.LTGRAY; strokeWidth = 1f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply {
             color = Color.GRAY
             textSize = 9f
@@ -1783,7 +1785,7 @@ object PdfExporter {
 
         // Footer
         canvas.drawLine(40f, 800f, 555f, 800f, Paint().apply { color = Color.LTGRAY; strokeWidth = 1f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply {
             color = Color.GRAY
             textSize = 9f
@@ -2037,7 +2039,7 @@ object PdfExporter {
 
         // Footer
         canvas.drawLine(40f, 800f, 555f, 800f, Paint().apply { color = Color.LTGRAY; strokeWidth = 1f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply { color = Color.GRAY; textSize = 9f; typeface = cairoTypeface; isAntiAlias = true }
         footerPaint.textAlign = Paint.Align.RIGHT
         canvas.drawText("التقرير السنوي الشامل — ${terms.groupName} ${terms.unitNameDefinite} — فوج محمد رحال", 555f, 815f, footerPaint)
@@ -2204,7 +2206,7 @@ object PdfExporter {
         canvas.drawText("المتبقي", 45f, currentY + 14f, thTextPaint)
         currentY += 20f
 
-        val dateFmt = SimpleDateFormat("yyyy/MM/dd", Locale.US)
+        val dateFmt = AppTimeZone.newDateFormat("yyyy/MM/dd", Locale.US)
         val cellTextPaint = Paint().apply {
             color = Color.rgb(40, 40, 40)
             textSize = 8.5f
@@ -2297,7 +2299,7 @@ object PdfExporter {
 
         // Footer
         canvas.drawLine(40f, 800f, 555f, 800f, Paint().apply { color = Color.LTGRAY; strokeWidth = 1f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply { color = Color.GRAY; textSize = 9f; typeface = cairoTypeface; isAntiAlias = true }
         footerPaint.textAlign = Paint.Align.RIGHT
         canvas.drawText("كشف حساب مالي فردي — ${terms.groupName} ${terms.unitNameDefinite} — فوج محمد رحال", 555f, 815f, footerPaint)
@@ -2573,7 +2575,7 @@ object PdfExporter {
 
         // Footer
         canvas.drawLine(40f, 800f, 555f, 800f, Paint().apply { color = Color.LTGRAY; strokeWidth = 1f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply {
             color = Color.GRAY
             textSize = 9f
@@ -2659,7 +2661,7 @@ object PdfExporter {
         canvas.drawRoundRect(40f, currentY, 555f, currentY + 62f, 10f, 10f, cardPaint)
         canvas.drawRoundRect(40f, currentY, 555f, currentY + 62f, 10f, 10f, cardBorder)
 
-        val dateFmt = SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
+        val dateFmt = AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
         val periodStr = if (minDate != null && maxDate != null && minDate > 0 && maxDate > 0) {
             val d1 = dateFmt.format(Date(minDate))
             val d2 = dateFmt.format(Date(maxDate))
@@ -2794,7 +2796,7 @@ object PdfExporter {
 
         // Footer
         canvas.drawLine(40f, 800f, 555f, 800f, Paint().apply { color = Color.LTGRAY; strokeWidth = 1f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply {
             color = Color.GRAY
             textSize = 9f
@@ -2893,7 +2895,7 @@ object PdfExporter {
         }
         canvas.drawText(titleText, 297f, 115f, docTitlePaint)
 
-        val dateStr = if (activity.startDate > 0) dateFormatter.format(Date(activity.startDate)) else ""
+        val dateStr = if (activity.startDate > 0) dateFormatter().format(Date(activity.startDate)) else ""
         val infoText = "التاريخ: $dateStr" + if (activity.location.isNotBlank()) " | المكان: ${activity.location}" else ""
         val infoPaint = Paint().apply {
             color = Color.DKGRAY
@@ -2976,7 +2978,7 @@ object PdfExporter {
             isAntiAlias = true
             textAlign = Paint.Align.RIGHT
         }
-        val nowStr = dateFormatter.format(Date())
+        val nowStr = dateFormatter().format(Date())
         canvas.drawText("تاريخ الاستخراج: $nowStr", 555f, 808f, footerPaint)
         canvas.drawText("صفحة $pageNumber من $totalPages", 60f, 808f, Paint(footerPaint).apply { textAlign = Paint.Align.LEFT })
     }
@@ -3221,7 +3223,7 @@ object PdfExporter {
 
         if (pageNumber == 1) {
             // --- القسم 1: معلومات النشاط الأساسية ---
-            val dateFmt = SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
+            val dateFmt = AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
             val startDateStr = if (activity.startDate > 0) dateFmt.format(Date(activity.startDate)) else "—"
             val endDateStr = if (activity.endDate > 0) dateFmt.format(Date(activity.endDate)) else "—"
             val dateDisplay = if (activity.isMultiDay()) "$startDateStr إلى $endDateStr" else startDateStr
@@ -3295,7 +3297,7 @@ object PdfExporter {
             isAntiAlias = true
             textAlign = Paint.Align.RIGHT
         }
-        val nowStr = SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val nowStr = AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         canvas.drawText("تاريخ استخراج الوثيقة: $nowStr", 555f, 808f, footerPaint)
         canvas.drawText(
             "صفحة $pageNumber من $totalPages | ${terms.groupName} ${terms.unitNameDefinite} المعتمد",
@@ -3389,7 +3391,7 @@ object PdfExporter {
         canvas.drawText("الاسم واللقب", (scoutLeft + scoutRight) / 2f, tableTop + 22f, thTextPaint)
 
         // ترويسات أعمدة الاجتماعات
-        val fullDateFormatter = SimpleDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+        val fullDateFormatter = AppTimeZone.newDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
         for (m in 0 until meetingCount) {
             val meeting = meetings[m]
             val mRight = scoutLeft - m * meetingColWidth
@@ -3520,7 +3522,7 @@ object PdfExporter {
         val footerLineY = 562f
         canvas.drawLine(24f, footerLineY, 818f, footerLineY, Paint().apply { color = Color.LTGRAY; strokeWidth = 0.8f })
 
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply {
             color = Color.GRAY
             textSize = 9f
@@ -3573,7 +3575,7 @@ object PdfExporter {
 
         val footerLineY = 562f
         canvas.drawLine(24f, footerLineY, 818f, footerLineY, Paint().apply { color = Color.LTGRAY; strokeWidth = 0.8f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply {
             color = Color.GRAY
             textSize = 9f
@@ -3731,7 +3733,7 @@ object PdfExporter {
 
         // تذييل الصفحة 1
         canvas.drawLine(40f, 800f, 555f, 800f, Paint().apply { color = Color.LTGRAY; strokeWidth = 1f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply {
             color = Color.GRAY
             textSize = 9f
@@ -3805,7 +3807,7 @@ object PdfExporter {
 
         // تذييل الصفحة 2
         canvas.drawLine(40f, 800f, 555f, 800f, Paint().apply { color = Color.LTGRAY; strokeWidth = 1f })
-        val footerDate = SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
+        val footerDate = AppTimeZone.newDateFormat("yyyy/MM/dd HH:mm", com.example.presentation.common.AppLocale.AR_DZ).format(Date())
         val footerPaint = Paint().apply {
             color = Color.GRAY
             textSize = 9f
@@ -3862,7 +3864,7 @@ object PdfExporter {
         val isGranted = badge?.isGranted == true
         val statusText = if (isGranted) {
             val dateStr = if (badge?.grantedAt != null) {
-                SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ).format(Date(badge.grantedAt))
+                AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ).format(Date(badge.grantedAt))
             } else ""
             "ممنوحة ✔ ($dateStr)"
         } else {
@@ -3901,7 +3903,7 @@ object PdfExporter {
                 canvas.drawText("$checkSymbol  ${reqState.requirement.title}", 540f, lineY, itemPaint)
 
                 if (reqState.completed && reqState.completedAt != null) {
-                    val dateFormatted = SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ).format(Date(reqState.completedAt))
+                    val dateFormatted = AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ).format(Date(reqState.completedAt))
                     val leader = reqState.completedByName ?: "القائد"
                     canvas.drawText("($dateFormatted — $leader)", 180f, lineY, dateSubPaint)
                 }
@@ -4136,7 +4138,7 @@ object PdfExporter {
             canvas.drawText("سجل تقييم ${terms.scoutPluralDefinite} (نقاط)", pageWidth / 2f, yPos, titlePaint)
             yPos += 14f
 
-            val sdf = SimpleDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+            val sdf = AppTimeZone.newDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
             val termPart = if (!termLabel.isNullOrBlank()) "$termLabel | " else ""
             val subInfo = "${termPart}تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${scoutPointsList.size}"
             val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -4538,8 +4540,8 @@ object PdfExporter {
         val totalColWidth = 55f
         val pctColWidth = 55f
 
-        val sdf = SimpleDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
-        val shortDateFormat = SimpleDateFormat("dd/MM", com.example.presentation.common.AppLocale.AR_DZ)
+        val sdf = AppTimeZone.newDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+        val shortDateFormat = AppTimeZone.newDateFormat("dd/MM", com.example.presentation.common.AppLocale.AR_DZ)
 
         var pageNumber = 1
         for (activityChunk in activityChunks) {
@@ -4741,7 +4743,7 @@ object PdfExporter {
         val activityChunks = if (activities.isNotEmpty()) activities.chunked(rowsPerPage) else listOf(emptyList())
         val totalPages = maxOf(1, activityChunks.size)
 
-        val sdf = SimpleDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+        val sdf = AppTimeZone.newDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
 
         // حسابات الأعمدة (عرض كلي 545f من اليمين إلى اليسار)
         val colNameWidth = 165f
@@ -4985,7 +4987,7 @@ object PdfExporter {
         val colFirstWidth = 120f
         val colHobbyWidth = 140f
 
-        val sdf = SimpleDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+        val sdf = AppTimeZone.newDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
 
         scoutChunks.forEachIndexed { pageIndex, chunk ->
             val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIndex + 1).create()
@@ -5177,7 +5179,8 @@ object PdfExporter {
         val colNameWidth = 154f
         val colOverallWidth = 90f
 
-        val sdf = SimpleDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+        val sdf = AppTimeZone.newDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+        val evaluatedLeadersCount = leaderNames.count { it != GeneralReportsViewModel.FORMER_LEADERS_COLUMN_NAME }
 
         var pageNumber = 1
         for (leaderChunk in leaderChunks) {
@@ -5193,7 +5196,7 @@ object PdfExporter {
                 val page = pdfDocument.startPage(pageInfo)
                 val canvas = page.canvas
 
-                val subInfo = "تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${scoutNames.size} | إجمالي القادة المقيّمين: ${leaderNames.size}"
+                val subInfo = "تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${scoutNames.size} | إجمالي القادة المقيّمين: $evaluatedLeadersCount"
                 drawScoutPdfHeader(canvas, pageWidth, "تقرير تقييم القادة", subInfo, cairoFont, cairoBold, context, isLandscape = true, terms = terms)
 
                 val tableTop = 86f
@@ -5343,8 +5346,8 @@ object PdfExporter {
         val logChunks = if (logs.isNotEmpty()) logs.chunked(rowsPerPage) else listOf(emptyList())
         val totalPages = maxOf(1, logChunks.size)
 
-        val sdf = SimpleDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
-        val timeFormat = SimpleDateFormat("dd/MM/yyyy hh:mm a", com.example.presentation.common.AppLocale.AR_DZ)
+        val sdf = AppTimeZone.newDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+        val timeFormat = AppTimeZone.newDateFormat("dd/MM/yyyy hh:mm a", com.example.presentation.common.AppLocale.AR_DZ)
 
         // توزيع الأعمدة (المجموع 545f من اليمين إلى اليسار):
         // 1) البيان والتفاصيل (215f)
@@ -5783,11 +5786,11 @@ object PdfExporter {
         }
 
         val totalPages = pages.size
-        val shortDateFormatter = SimpleDateFormat("d MMMM yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+        val shortDateFormatter = AppTimeZone.newDateFormat("d MMMM yyyy", com.example.presentation.common.AppLocale.AR_DZ)
         val activityDateStr = if (activity.isMultiDay()) {
-            "من ${shortDateFormatter.format(Date(activity.startDate))} إلى ${dateFormatter.format(Date(activity.endDate))}"
+            "من ${shortDateFormatter.format(Date(activity.startDate))} إلى ${dateFormatter().format(Date(activity.endDate))}"
         } else {
-            dateFormatter.format(Date(activity.startDate))
+            dateFormatter().format(Date(activity.startDate))
         }
 
         val titleMeasurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

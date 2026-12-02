@@ -81,7 +81,7 @@ fun ScoutSingleHobbyBadgeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val dateFormatter = remember { SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
+    val dateFormatter = remember { com.example.domain.common.AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
 
     var showGrantDialog by remember { mutableStateOf(false) }
     var showRevokeDialog by remember { mutableStateOf(false) }

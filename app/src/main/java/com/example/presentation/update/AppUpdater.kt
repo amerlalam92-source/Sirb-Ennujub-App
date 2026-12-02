@@ -46,11 +46,6 @@ object AppUpdater {
     private const val KEY_APK_PATH = "active_apk_path"
     private const val KEY_EXPECTED_SHA256 = "active_expected_sha256"
 
-    private val ALLOWED_HOSTS = setOf(
-        "github.com",
-        "objects.githubusercontent.com",
-        "github-releases.githubusercontent.com"
-    )
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val stateLock = Any()
 
@@ -63,6 +58,7 @@ object AppUpdater {
     private var activeApkFile: File? = null
     private var activeExpectedSha256: String = ""
     private var activeCompletionHandled: AtomicBoolean? = null
+    private var activeCallbackOwnerToken: Any? = null
     private var activeOnDownloadSuccess: (() -> Unit)? = null
     private var activeOnDownloadFailed: ((String) -> Unit)? = null
     private var downloadReceiver: BroadcastReceiver? = null
@@ -76,19 +72,44 @@ object AppUpdater {
     )
 
     /**
-     * التحقق من أن رابط التحميل يستخدم HTTPS ومن نطاق GitHub موثوق فقط
+     * التحقق من أن رابط التحميل يستخدم HTTPS ومن مسار مستودع التطبيق الموثوق فقط
      */
-    fun isTrustedDownloadUrl(apkUrl: String): Boolean {
-        val trimmed = apkUrl.trim()
-        if (!trimmed.startsWith("https://", ignoreCase = true)) return false
-        val uri = try {
-            Uri.parse(trimmed)
-        } catch (_: Exception) {
-            return false
+    fun isTrustedDownloadUrl(apkUrl: String): Boolean = OtaUrlPolicy.isTrustedDownloadUrl(apkUrl)
+
+    internal fun registerCallbacks(
+        ownerToken: Any?,
+        onSuccess: (() -> Unit)?,
+        onFailed: ((String) -> Unit)?
+    ) {
+        synchronized(stateLock) {
+            activeCallbackOwnerToken = ownerToken
+            activeOnDownloadSuccess = onSuccess
+            activeOnDownloadFailed = onFailed
         }
-        val scheme = uri.scheme?.lowercase(Locale.US)
-        val host = uri.host?.lowercase(Locale.US)
-        return scheme == "https" && !host.isNullOrBlank() && host in ALLOWED_HOSTS
+    }
+
+    fun clearCallbacks(ownerToken: Any? = null) {
+        synchronized(stateLock) {
+            if (ownerToken == null || activeCallbackOwnerToken === ownerToken) {
+                activeOnDownloadSuccess = null
+                activeOnDownloadFailed = null
+                activeCallbackOwnerToken = null
+            }
+        }
+    }
+
+    internal fun notifySuccessCallback() {
+        val callback = synchronized(stateLock) { activeOnDownloadSuccess }
+        callback?.invoke()
+    }
+
+    internal fun notifyFailedCallback(message: String) {
+        val callback = synchronized(stateLock) { activeOnDownloadFailed }
+        callback?.invoke(message)
+    }
+
+    internal fun hasActiveCallbacks(): Boolean = synchronized(stateLock) {
+        activeOnDownloadSuccess != null || activeOnDownloadFailed != null
     }
 
     fun onAppPaused() {
@@ -117,16 +138,12 @@ object AppUpdater {
         val apkFile: File?
         val expectedSha256: String
         val completionHandled: AtomicBoolean?
-        val onSuccess: (() -> Unit)?
-        val onFailed: ((String) -> Unit)?
 
         synchronized(stateLock) {
             downloadId = activeDownloadId
             apkFile = activeApkFile
             expectedSha256 = activeExpectedSha256
             completionHandled = activeCompletionHandled
-            onSuccess = activeOnDownloadSuccess
-            onFailed = activeOnDownloadFailed
         }
 
         val downloadManager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
@@ -149,9 +166,7 @@ object AppUpdater {
                         downloadId = downloadId,
                         apkFile = apkFile,
                         expectedSha256 = expectedSha256,
-                        completionHandled = completionHandled,
-                        onDownloadSuccess = onSuccess ?: {},
-                        onDownloadFailed = onFailed ?: {}
+                        completionHandled = completionHandled
                     )
                     return
                 }
@@ -201,22 +216,12 @@ object AppUpdater {
                     }
                     recoveryJob = ioScope.launch {
                         try {
-                            val archiveInfo = getApkArchiveInfo(appContext, apkFile)
-                            if (archiveInfo != null) {
-                                val apkVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
-                                if (archiveInfo.packageName != appContext.packageName ||
-                                    apkVersionCode <= BuildConfig.VERSION_CODE.toLong()
-                                ) {
-                                    Log.i(
-                                        TAG,
-                                        "Skipping stale/mismatched recovered OTA APK (pkg=${archiveInfo.packageName}, code=$apkVersionCode)"
-                                    )
-                                    clearPersistedDownloadState(appContext)
-                                    if (apkFile.exists()) {
-                                        apkFile.delete()
-                                    }
-                                    return@launch
+                            if (!isValidApkArchive(appContext, apkFile)) {
+                                clearPersistedDownloadState(appContext)
+                                if (apkFile.exists()) {
+                                    apkFile.delete()
                                 }
+                                return@launch
                             }
 
                             val actualSha = computeSha256(apkFile)
@@ -266,6 +271,7 @@ object AppUpdater {
                         activeApkFile = apkFile
                         activeExpectedSha256 = cleanExpected
                         activeCompletionHandled = completionHandled
+                        activeCallbackOwnerToken = null
                         activeOnDownloadSuccess = null
                         activeOnDownloadFailed = null
                         true
@@ -278,9 +284,7 @@ object AppUpdater {
                         downloadId = persisted.downloadId,
                         apkFile = apkFile,
                         expectedSha256 = cleanExpected,
-                        completionHandled = completionHandled,
-                        onDownloadSuccess = {},
-                        onDownloadFailed = {}
+                        completionHandled = completionHandled
                     )
                 }
             }
@@ -301,6 +305,7 @@ object AppUpdater {
         context: Context,
         apkUrl: String,
         expectedSha256: String = "",
+        callbackOwnerToken: Any? = null,
         onDownloadStarted: () -> Unit = {},
         onDownloadSuccess: () -> Unit = {},
         onDownloadFailed: (String) -> Unit = {}
@@ -363,6 +368,7 @@ object AppUpdater {
                 activeApkFile = apkFile
                 activeExpectedSha256 = expectedSha256
                 activeCompletionHandled = completionHandled
+                activeCallbackOwnerToken = callbackOwnerToken
                 activeOnDownloadSuccess = onDownloadSuccess
                 activeOnDownloadFailed = onDownloadFailed
             }
@@ -380,9 +386,7 @@ object AppUpdater {
                 downloadId = newDownloadId,
                 apkFile = apkFile,
                 expectedSha256 = expectedSha256,
-                completionHandled = completionHandled,
-                onDownloadSuccess = onDownloadSuccess,
-                onDownloadFailed = onDownloadFailed
+                completionHandled = completionHandled
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error initiating download for $trimmedUrl", e)
@@ -396,9 +400,7 @@ object AppUpdater {
         downloadId: Long,
         apkFile: File,
         expectedSha256: String,
-        completionHandled: AtomicBoolean,
-        onDownloadSuccess: () -> Unit,
-        onDownloadFailed: (String) -> Unit
+        completionHandled: AtomicBoolean
     ) {
         // تسجيل BroadcastReceiver بـ RECEIVER_EXPORTED لأن DownloadManager خدمة نظام خارجية،
         // مع التحقق الصارم من action و EXTRA_DOWNLOAD_ID وعدم قراءة أي مسار من Intent.
@@ -423,8 +425,6 @@ object AppUpdater {
                     apkFile = apkFile,
                     expectedSha256 = expectedSha256,
                     completionHandled = completionHandled,
-                    onDownloadSuccess = onDownloadSuccess,
-                    onDownloadFailed = onDownloadFailed,
                     onAsyncFinished = finishPending
                 )
                 if (!isAsyncVerificationLaunched) {
@@ -460,9 +460,7 @@ object AppUpdater {
                         downloadId = downloadId,
                         apkFile = apkFile,
                         expectedSha256 = expectedSha256,
-                        completionHandled = completionHandled,
-                        onDownloadSuccess = onDownloadSuccess,
-                        onDownloadFailed = onDownloadFailed
+                        completionHandled = completionHandled
                     )
                     if (completionHandled.get()) {
                         return@launch
@@ -484,7 +482,7 @@ object AppUpdater {
                     val failMsg = appContext.getString(R.string.update_download_failed)
                     withContext(Dispatchers.Main) {
                         Toast.makeText(appContext, failMsg, Toast.LENGTH_SHORT).show()
-                        onDownloadFailed(failMsg)
+                        notifyFailedCallback(failMsg)
                     }
                 }
             } catch (e: CancellationException) {
@@ -511,8 +509,6 @@ object AppUpdater {
         apkFile: File,
         expectedSha256: String,
         completionHandled: AtomicBoolean,
-        onDownloadSuccess: () -> Unit,
-        onDownloadFailed: (String) -> Unit,
         onAsyncFinished: (() -> Unit)? = null
     ): Boolean {
         if (downloadId == -1L || downloadId != activeDownloadId || completionHandled.get()) {
@@ -560,12 +556,22 @@ object AppUpdater {
                             withContext(Dispatchers.Main) {
                                 val hashMsg = appContext.getString(R.string.update_hash_verification_failed)
                                 Toast.makeText(appContext, hashMsg, Toast.LENGTH_LONG).show()
-                                onDownloadFailed(hashMsg)
+                                notifyFailedCallback(hashMsg)
+                            }
+                        } else if (!isValidApkArchive(appContext, apkFile)) {
+                            clearPersistedDownloadState(appContext)
+                            if (apkFile.exists()) {
+                                apkFile.delete()
+                            }
+                            withContext(Dispatchers.Main) {
+                                val failMsg = appContext.getString(R.string.update_download_failed)
+                                Toast.makeText(appContext, failMsg, Toast.LENGTH_LONG).show()
+                                notifyFailedCallback(failMsg)
                             }
                         } else {
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(appContext, R.string.update_download_success, Toast.LENGTH_SHORT).show()
-                                onDownloadSuccess()
+                                notifySuccessCallback()
                                 if (isAppInForeground) {
                                     installApk(appContext, apkFile)
                                 } else {
@@ -597,7 +603,7 @@ object AppUpdater {
                     try {
                         val failMsg = appContext.getString(R.string.update_download_failed)
                         Toast.makeText(appContext, failMsg, Toast.LENGTH_SHORT).show()
-                        onDownloadFailed(failMsg)
+                        notifyFailedCallback(failMsg)
                     } finally {
                         onAsyncFinished?.invoke()
                     }
@@ -630,6 +636,22 @@ object AppUpdater {
             if (activeDownloadId == downloadId) {
                 activeDownloadId = -1L
             }
+        }
+    }
+
+    private fun isValidApkArchive(appContext: Context, apkFile: File): Boolean {
+        val archiveInfo = getApkArchiveInfo(appContext, apkFile) ?: return true
+        val apkVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
+        return if (archiveInfo.packageName != appContext.packageName ||
+            apkVersionCode <= BuildConfig.VERSION_CODE.toLong()
+        ) {
+            Log.i(
+                TAG,
+                "Skipping stale/mismatched OTA APK (pkg=${archiveInfo.packageName}, code=$apkVersionCode)"
+            )
+            false
+        } else {
+            true
         }
     }
 
@@ -776,6 +798,7 @@ object AppUpdater {
                 activeApkFile = null
                 activeExpectedSha256 = ""
                 activeCompletionHandled = null
+                activeCallbackOwnerToken = null
                 activeOnDownloadSuccess = null
                 activeOnDownloadFailed = null
             }

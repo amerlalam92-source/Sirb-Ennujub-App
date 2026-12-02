@@ -48,7 +48,7 @@ class UpdateViewModel(
             } else {
                 val url = info.apkUrl.trim()
                 val sha = info.sha256.trim()
-                val hasValidHttpsUrl = url.startsWith("https", ignoreCase = true)
+                val hasValidHttpsUrl = OtaUrlPolicy.isTrustedDownloadUrl(url)
                 val hasValidSha256 = sha.isNotBlank() &&
                     sha.length == 64 &&
                     sha.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
@@ -67,18 +67,18 @@ class UpdateViewModel(
     private val _downloadError = MutableStateFlow<String?>(null)
     val downloadError: StateFlow<String?> = _downloadError.asStateFlow()
 
-    private var appContext: Context? = null
+    internal val callbackToken = Any()
 
     fun startUpdateDownload(context: Context) {
         val info = appUpdateInfo.value ?: return
         val applicationContext = context.applicationContext
-        appContext = applicationContext
         _downloadError.value = null
         _isDownloading.value = true
         AppUpdater.startDownloadAndInstall(
             context = applicationContext,
             apkUrl = info.apkUrl,
             expectedSha256 = info.sha256,
+            callbackOwnerToken = callbackToken,
             onDownloadStarted = {
                 _isDownloading.value = true
                 _downloadError.value = null
@@ -101,8 +101,7 @@ class UpdateViewModel(
     }
 
     override fun onCleared() {
-        appContext?.let { AppUpdater.cleanup(it) }
-        appContext = null
+        AppUpdater.clearCallbacks(callbackToken)
         super.onCleared()
     }
 

@@ -124,7 +124,7 @@ object EvaluationMatrixPdfHelper {
             canvas.drawText(replaceCustomWords("المصفوفة الشاملة لتقييم ${terms.scoutPluralDefinite}", terms), pageWidth / 2f, yPos, titlePaint)
             yPos += 14f
 
-            val sdf = SimpleDateFormat("dd/MM/yyyy", AppLocale.AR_DZ)
+            val sdf = com.example.domain.common.AppTimeZone.newDateFormat("dd/MM/yyyy", AppLocale.AR_DZ)
             val subInfo = replaceCustomWords("تاريخ التقرير: ${sdf.format(Date())} | عدد الاجتماعات المعتمدة: $totalMeetingsHeld | إجمالي ${terms.scoutPluralDefinite}: ${rows.size}", terms)
             val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.GRAY

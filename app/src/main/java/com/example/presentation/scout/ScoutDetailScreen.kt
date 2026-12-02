@@ -156,7 +156,7 @@ fun ScoutDetailScreen(
         }
     }
 
-    val dateFormatter = remember { SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
+    val dateFormatter = remember { com.example.domain.common.AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -1450,7 +1450,7 @@ private fun ScoutDebtSummaryCard(
 
                         val subsToDisplay = if (isMainLeader) sortedSubs else unpaidSubs
                         if (subsToDisplay.isNotEmpty()) {
-                            val dateFormatter = java.text.SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
+                            val dateFormatter = com.example.domain.common.AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()

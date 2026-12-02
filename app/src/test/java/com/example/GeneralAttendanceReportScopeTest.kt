@@ -195,7 +195,7 @@ class GeneralAttendanceReportScopeTest {
     }
 
     @Test
-    fun `leadersEvaluationReportData includes only approved leaders and ignores pending rejected or deleted leaders`() = runTest {
+    fun `leadersEvaluationReportData keeps approved columns and aggregates former leader evals under former column`() = runTest {
         val scout = Scout(id = "s1", name = "أمين", surname = "سالم")
         val approvedLeader = Leader(uid = "l_approved", fullName = "القائد المعتمد", status = "approved")
         val pendingLeader = Leader(uid = "l_pending", fullName = "القائد المعلق", status = "pending")
@@ -268,7 +268,67 @@ class GeneralAttendanceReportScopeTest {
         advanceUntilIdle()
 
         val reportState = viewModel.leadersEvaluationReportData.value
+        assertEquals(
+            listOf("l_approved", GeneralReportsViewModel.FORMER_LEADERS_COLUMN_ID),
+            reportState.leaders.map { it.id }
+        )
+        assertEquals(
+            listOf("القائد المعتمد", GeneralReportsViewModel.FORMER_LEADERS_COLUMN_NAME),
+            reportState.leaders.map { it.name }
+        )
+        val row = reportState.rows.single()
+        assertEquals(18.0, row.leaderScores["l_approved"]!!, 0.001)
+        // Average of pending (15), rejected (14), deleted (16) = 15.0
+        assertEquals(15.0, row.leaderScores[GeneralReportsViewModel.FORMER_LEADERS_COLUMN_ID]!!, 0.001)
+        // Overall average still includes all 4 evaluations: (18 + 15 + 14 + 16) / 4 = 15.75
+        assertEquals(15.75, row.overallAverage!!, 0.001)
+        assertEquals(15.75, reportState.groupOverallAverage!!, 0.001)
+    }
+
+    @Test
+    fun `leadersEvaluationReportData omits former leaders column when all evaluations belong to approved leaders`() = runTest {
+        val scout = Scout(id = "s1", name = "أمين", surname = "سالم")
+        val approvedLeader = Leader(uid = "l_approved", fullName = "القائد المعتمد", status = "approved")
+        val evaluations = listOf(
+            ScoutEvaluation(
+                id = "s1_act1_l_approved",
+                scoutId = "s1",
+                activityId = "act1",
+                leaderId = "l_approved",
+                leaderName = "القائد المعتمد",
+                criteriaScores = mapOf("c1" to 20)
+            )
+        )
+
+        val scoutRepo = mock(ScoutRepository::class.java)
+        val activityRepo = mock(ActivityRepository::class.java)
+        val attendanceRepo = mock(AttendanceRepository::class.java)
+        val progressRepo = mock(ProgressRepository::class.java)
+        val hobbyRepo = mock(HobbyBadgeRepository::class.java)
+        val evaluationRepo = mock(EvaluationRepository::class.java)
+        val authRepo = mock(AuthRepository::class.java)
+
+        `when`(scoutRepo.observeScouts()).thenReturn(flowOf(listOf(scout)))
+        `when`(activityRepo.observeActivities()).thenReturn(flowOf(emptyList()))
+        `when`(attendanceRepo.observeAllAttendance(anyLong())).thenReturn(flowOf(emptyList()))
+        `when`(progressRepo.observeAllScoutBadges()).thenReturn(flowOf(emptyList()))
+        `when`(hobbyRepo.observeAllHobbyBadgesGranted()).thenReturn(flowOf(emptyList()))
+        `when`(evaluationRepo.observeAllEvaluations()).thenReturn(flowOf(evaluations))
+        `when`(authRepo.observeAllLeaders()).thenReturn(flowOf(listOf(approvedLeader)))
+
+        val viewModel = GeneralReportsViewModel(
+            scoutRepository = scoutRepo,
+            activityRepository = activityRepo,
+            attendanceRepository = attendanceRepo,
+            progressRepository = progressRepo,
+            hobbyBadgeRepository = hobbyRepo,
+            evaluationRepository = evaluationRepo,
+            authRepository = authRepo
+        )
+
+        advanceUntilIdle()
+
+        val reportState = viewModel.leadersEvaluationReportData.value
         assertEquals(listOf("l_approved"), reportState.leaders.map { it.id })
-        assertEquals(listOf("القائد المعتمد"), reportState.leaders.map { it.name })
     }
 }

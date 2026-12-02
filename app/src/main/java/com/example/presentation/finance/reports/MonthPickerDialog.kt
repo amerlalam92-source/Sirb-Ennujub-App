@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.common.AppTimeZone
 import java.util.Calendar
 
 /**
@@ -37,8 +38,8 @@ import java.util.Calendar
 fun MonthPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (month: Int, year: Int) -> Unit,
-    initialMonth: Int = Calendar.getInstance().get(Calendar.MONTH) + 1,
-    initialYear: Int = Calendar.getInstance().get(Calendar.YEAR),
+    initialMonth: Int = AppTimeZone.newCalendar().get(Calendar.MONTH) + 1,
+    initialYear: Int = AppTimeZone.newCalendar().get(Calendar.YEAR),
     modifier: Modifier = Modifier
 ) {
     val months = listOf(
@@ -47,7 +48,7 @@ fun MonthPickerDialog(
         "سبتمبر (09)", "أكتوبر (10)", "نوفمبر (11)", "ديسمبر (12)"
     )
 
-    val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+    val currentYear = AppTimeZone.newCalendar().get(Calendar.YEAR)
     val years = listOf(currentYear, currentYear - 1, currentYear - 2)
 
     var selectedMonth by remember { mutableIntStateOf(initialMonth.coerceIn(1, 12)) }

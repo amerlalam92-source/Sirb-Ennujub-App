@@ -212,6 +212,12 @@ class SettingsViewModel(
     }
 
     fun saveSettings() {
+        if (!_isMainLeader.value) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("هذه العملية متاحة للقائد الرئيسي فقط"))
+            }
+            return
+        }
         val current = _uiState.value
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, isSavingPoints = true) }
@@ -344,6 +350,12 @@ class SettingsViewModel(
     }
 
     fun saveFinanceSettings() {
+        if (!_isMainLeader.value) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("هذه العملية متاحة للقائد الرئيسي فقط"))
+            }
+            return
+        }
         val current = _uiState.value
         viewModelScope.launch {
             _uiState.update { it.copy(isSavingFinance = true) }

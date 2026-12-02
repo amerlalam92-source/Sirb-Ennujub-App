@@ -56,7 +56,7 @@ class ActivityRepositoryImpl(
 
     override suspend fun getUpcomingActivitiesOnce(limit: Int): Result<List<Activity>> {
         return try {
-            val algiersZone = ZoneId.of("Africa/Algiers")
+            val algiersZone = com.example.domain.common.AppTimeZone.ZONE_ID
             val startOfTodayMillis = LocalDate.now(algiersZone)
                 .atStartOfDay(algiersZone)
                 .toInstant()

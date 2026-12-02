@@ -193,6 +193,11 @@ class GeneralReportsViewModel(
     private val termsRepository: com.example.domain.settings.TermsRepository? = null
 ) : ViewModel() {
 
+    companion object {
+        const val FORMER_LEADERS_COLUMN_ID = "__former_leaders__"
+        const val FORMER_LEADERS_COLUMN_NAME = "قادة سابقون"
+    }
+
     private val _uiState = MutableStateFlow(GeneralReportsUiState())
     val uiState: StateFlow<GeneralReportsUiState> = _uiState.asStateFlow()
 
@@ -390,8 +395,18 @@ class GeneralReportsViewModel(
                     }
                 }
 
-                // ترتيب القادة أبجدياً
-                val leaders = leadersMap.values.sortedWith { a, b -> collator.compare(a.name, b.name) }
+                // ترتيب القادة المعتمدين أبجدياً ثم إضافة عمود تجميعي واحد للقادة السابقين عند وجود تقييمات لهم
+                val approvedLeaderIds = leadersMap.keys.toSet()
+                val approvedLeaders = leadersMap.values.sortedWith { a, b -> collator.compare(a.name, b.name) }
+                val hasFormerLeaderEvaluations = activityEvaluations.any { it.leaderId !in approvedLeaderIds }
+                val leaders = if (hasFormerLeaderEvaluations) {
+                    approvedLeaders + EvaluatingLeader(
+                        id = FORMER_LEADERS_COLUMN_ID,
+                        name = FORMER_LEADERS_COLUMN_NAME
+                    )
+                } else {
+                    approvedLeaders
+                }
 
                 val evalsByScout = activityEvaluations.groupBy { it.scoutId }
 
@@ -399,9 +414,13 @@ class GeneralReportsViewModel(
                     val scoutEvals = evalsByScout[scout.id].orEmpty()
 
                     val leaderScores = leaders.associate { leader ->
-                        val evalsByLeader = scoutEvals.filter { it.leaderId == leader.id }
-                        val avg = if (evalsByLeader.isNotEmpty()) {
-                            evalsByLeader.map { eval ->
+                        val evalsForColumn = if (leader.id == FORMER_LEADERS_COLUMN_ID) {
+                            scoutEvals.filter { it.leaderId !in approvedLeaderIds }
+                        } else {
+                            scoutEvals.filter { it.leaderId == leader.id }
+                        }
+                        val avg = if (evalsForColumn.isNotEmpty()) {
+                            evalsForColumn.map { eval ->
                                 (eval.criteriaScores.values.sum() - eval.penaltyAmount).coerceAtLeast(0).toDouble()
                             }.average()
                         } else null
@@ -493,7 +512,10 @@ class GeneralReportsViewModel(
             _isExportingPdf.value = true
             try {
                 val file = withContext(Dispatchers.IO) {
-                    val dateFormat = SimpleDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
+                    val dateFormat = com.example.domain.common.AppTimeZone.newDateFormat(
+                        "dd/MM/yyyy",
+                        com.example.presentation.common.AppLocale.AR_DZ
+                    )
                     val summaries = state.pastActivitiesDescending.map { act ->
                         val stats = state.getActivityStats(act.id)
                         val dateStr = if (act.startDate > 0) dateFormat.format(Date(act.startDate)) else "—"

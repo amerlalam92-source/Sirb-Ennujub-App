@@ -87,6 +87,7 @@ fun GeneralSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isMainLeader by viewModel.isMainLeader.collectAsStateWithLifecycle()
     val terms = LocalAppTerms.current
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -372,13 +373,21 @@ fun GeneralSettingsScreen(
                     }
                 }
 
-                // أزرار الحفظ واستعادة الافتراضي لسلم التنقيط والتقييم التربوي
+                // أزرار الحفظ واستعادة الافتراضي لسلم التنقيط والتقييم التربوي (للقائد الرئيسي فقط)
+                if (!isMainLeader) {
+                    Text(
+                        text = "تعديل سلم التنقيط وحفظه متاح للقائد الرئيسي فقط",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedButton(
                         onClick = { viewModel.resetToDefaults() },
+                        enabled = isMainLeader && !uiState.isSaving && !uiState.isSavingPoints,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("reset_defaults_button"),
@@ -395,7 +404,7 @@ fun GeneralSettingsScreen(
 
                     Button(
                         onClick = { viewModel.saveSettings() },
-                        enabled = !uiState.isSaving && !uiState.isSavingPoints,
+                        enabled = isMainLeader && !uiState.isSaving && !uiState.isSavingPoints,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("save_settings_button"),

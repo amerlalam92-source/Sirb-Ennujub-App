@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.common.AppTimeZone
 import com.example.presentation.common.AppLocale
 import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.ResponsiveFilterRow
@@ -83,7 +84,7 @@ fun CollectionsScreen(
     val positiveGreen = collectedColor
 
     val dateFormat = remember {
-        SimpleDateFormat("d MMMM yyyy", AppLocale.AR_DZ)
+        AppTimeZone.newDateFormat("d MMMM yyyy", AppLocale.AR_DZ)
     }
 
     Scaffold(

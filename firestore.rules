@@ -1,52 +1,44 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
+    function isSignedIn() { return request.auth != null; }
+    function isApprovedLeader() { return isSignedIn() && exists(/databases/$(database)/documents/leaders/$(request.auth.uid)) && get(/databases/$(database)/documents/leaders/$(request.auth.uid)).data.status == 'approved'; }
+    function isApprovedMainLeader() { return isApprovedLeader() && get(/databases/$(database)/documents/leaders/$(request.auth.uid)).data.isMainLeader == true; }
+    function isAuditTxType(t) { return t.lower() in ['debt_payment', 'advance_payment']; }
+    function validNewTx(d) {
+      return d.keys().hasOnly(['id', 'type', 'amount', 'date', 'description', 'category', 'source', 'scoutId', 'relatedActivityId', 'unitId', 'createdAt', 'createdBy', 'createdByName', 'isRolledBack', 'updatedAt'])
+        && d.keys().hasAll(['type', 'amount', 'date', 'createdBy', 'isRolledBack'])
+        && d.type in ['expense', 'donation', 'contribution', 'opening_balance', 'debt_payment', 'advance_payment']
+        && d.amount is int && d.amount >= 0 && d.amount <= 100000000
+        && d.date is int && d.isRolledBack is bool;
     }
-    function isApprovedLeader() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/leaders/$(request.auth.uid))
-        && get(/databases/$(database)/documents/leaders/$(request.auth.uid)).data.status == 'approved';
+    function auditTxUpdateOk() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRolledBack', 'updatedAt'])
+        && !(resource.data.get('isRolledBack', false) == true && request.resource.data.get('isRolledBack', false) != true);
     }
-    function isApprovedMainLeader() {
-      return isApprovedLeader()
-        && get(/databases/$(database)/documents/leaders/$(request.auth.uid)).data.isMainLeader == true;
+    function editableTxUpdateOk() {
+      return request.resource.data.get('type', '') == resource.data.get('type', '') && request.resource.data.amount is int && request.resource.data.amount >= 0 && request.resource.data.amount <= 100000000;
+    }
+    function validLog(d) {
+      return d.keys().hasOnly(['timestamp', 'userId', 'userName', 'action', 'targetType', 'targetId', 'targetName', 'details', 'unitId', 'meta'])
+        && d.keys().hasAll(['timestamp', 'userId', 'userName', 'action', 'targetType', 'targetName'])
+        && d.timestamp is int && d.timestamp > 0 && d.timestamp <= request.time.toMillis() + 172800000
+        && d.userId is string && d.userName is string && d.userName.size() <= 200 && d.action is string && d.action.size() <= 50
+        && d.targetType is string && d.targetType.size() <= 50 && d.get('targetId', '') is string && d.get('targetId', '').size() <= 200
+        && d.targetName is string && d.targetName.size() <= 1000 && d.get('details', '') is string && d.get('details', '').size() <= 20000
+        && d.get('meta', {}) is map;
     }
     match /leaders/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isApprovedLeader());
-      allow create: if isSignedIn()
-        && request.auth.uid == uid
-        && request.resource.data.uid == uid
-        && request.resource.data.role == 'leader'
-        && request.resource.data.status == 'pending'
-        && request.resource.data.isMainLeader == false;
-      allow update: if (isSignedIn() && request.auth.uid == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'isMainLeader', 'uid'])) || (isApprovedMainLeader() && request.auth.uid != uid);
+      allow create: if isSignedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'photoUrl', 'createdAt', 'role', 'isMainLeader', 'status', 'unitId']) && request.resource.data.uid == uid && request.resource.data.role == 'leader' && request.resource.data.status == 'pending' && request.resource.data.isMainLeader == false && request.resource.data.fullName is string && request.resource.data.fullName.size() <= 200 && request.resource.data.email is string && request.resource.data.email.size() <= 320;
+      allow update: if (isSignedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl', 'fullName', 'email', 'createdAt'])) || (isApprovedMainLeader() && request.auth.uid != uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isMainLeader']));
       allow delete: if (isSignedIn() && request.auth.uid == uid && !isApprovedMainLeader()) || (isApprovedMainLeader() && request.auth.uid != uid);
     }
-    
-    match /settings/app_update {
-      allow read: if isSignedIn();
-      allow write: if false;
-    }
-    
-    match /settings/{docId} {
-      allow read: if isApprovedLeader();
-      allow write: if isApprovedLeader() && docId != 'app_update';
-    }
-    
-    match /activity_log/{docId} {
-      allow read: if isApprovedLeader();
-      allow create: if isApprovedLeader() && request.resource.data.userId == request.auth.uid;
-      allow update: if false;
-      allow delete: if isApprovedMainLeader();
-    }
-
+    match /settings/app_update { allow read: if isSignedIn(); allow write: if false; }
+    match /settings/{docId} { allow read: if isApprovedLeader(); allow create: if isApprovedLeader() && docId != 'app_update'; allow update, delete: if isApprovedMainLeader() && docId != 'app_update'; }
+    match /activity_log/{docId} { allow read: if isApprovedLeader(); allow create: if isApprovedLeader() && request.resource.data.userId == request.auth.uid && validLog(request.resource.data); allow update: if false; allow delete: if isApprovedMainLeader(); }
     match /scouts/{scoutId} { allow read, write: if isApprovedLeader(); }
-    match /activities/{activityId} { 
-      allow read, write: if isApprovedLeader();
-      match /attendance/{attendanceId} { allow read, write: if isApprovedLeader(); }
-    }
+    match /activities/{activityId} { allow read, write: if isApprovedLeader(); match /attendance/{attendanceId} { allow read, write: if isApprovedLeader(); } }
     match /{path=**}/attendance/{attendanceId} { allow read: if isApprovedLeader(); }
     match /progress_requirements/{docId} { allow read, write: if isApprovedLeader(); }
     match /scout_progress/{docId} { allow read, write: if isApprovedLeader(); }
@@ -57,12 +49,16 @@ service cloud.firestore {
     match /scout_hobby_badges/{docId} { allow read, write: if isApprovedLeader(); }
     match /quran_schools/{docId} { allow read, write: if isApprovedLeader(); }
     match /scout_quran_enrollment/{docId} { allow read, write: if isApprovedLeader(); }
-    match /finance_transactions/{docId} { allow read, write: if isApprovedLeader(); }
+    match /finance_transactions/{docId} {
+      allow read: if isApprovedLeader();
+      allow create: if isApprovedLeader() && validNewTx(request.resource.data);
+      allow update: if isApprovedLeader() && (isAuditTxType(resource.data.get('type', '')) ? auditTxUpdateOk() : editableTxUpdateOk());
+      allow delete: if isApprovedLeader() && (!isAuditTxType(resource.data.get('type', '')) || resource.data.get('isRolledBack', false) == true || isApprovedMainLeader());
+    }
     match /finance_subscriptions/{docId} { allow read, write: if isApprovedLeader(); }
-    match /finance_settings/{docId} { allow read, write: if isApprovedLeader(); }
+    match /finance_settings/{docId} { allow read: if isApprovedLeader(); allow create: if isApprovedLeader(); allow update, delete: if isApprovedMainLeader(); }
     match /evaluation_criteria/{docId} { allow read, write: if isApprovedLeader(); }
     match /evaluations/{docId} { allow read, write: if isApprovedLeader(); }
-    
     match /{document=**} { allow read, write: if false; }
   }
 }

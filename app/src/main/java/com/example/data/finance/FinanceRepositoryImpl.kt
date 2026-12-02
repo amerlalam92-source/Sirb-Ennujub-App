@@ -293,7 +293,7 @@ class FinanceRepositoryImpl(
             val details: String
             val meta: Map<String, Any?>
             if (existingTx != null) {
-                val formattedDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(existingTx.date))
+                val formattedDate = com.example.domain.common.AppTimeZone.newDateFormat("yyyy-MM-dd", Locale.US).format(Date(existingTx.date))
                 val categoryLabel = existingTx.category?.arabicLabel ?: "غير محدد"
                 val descText = existingTx.description.ifBlank { "بدون بيان" }
                 targetName = "${existingTx.type.arabicLabel}: ${existingTx.amount} دج"
@@ -1658,7 +1658,7 @@ class FinanceRepositoryImpl(
             .filter { it.scoutId in activeScoutIds }
             .sumOf { it.debtAmount }
 
-        val cal = Calendar.getInstance()
+        val cal = com.example.domain.common.AppTimeZone.newCalendar()
         cal.set(Calendar.DAY_OF_MONTH, 1)
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)

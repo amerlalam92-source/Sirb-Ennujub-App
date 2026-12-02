@@ -45,9 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.common.AppTimeZone
 import com.example.domain.finance.ExpenseCategory
 import com.example.presentation.common.AppLocale
-import java.text.SimpleDateFormat
 
 /**
  * حوار إضافة أو تعديل المصروف الكشفي (ExpenseFormDialog)
@@ -68,7 +68,7 @@ fun ExpenseFormDialog(
     var showDatePicker by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", AppLocale.AR_DZ) }
+    val dateFormat = remember { AppTimeZone.newDateFormat("dd/MM/yyyy", AppLocale.AR_DZ) }
     val formattedDate = remember(formState.date) {
         dateFormat.format(java.util.Date(formState.date))
     }

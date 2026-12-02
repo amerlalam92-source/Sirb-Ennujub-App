@@ -36,7 +36,7 @@ object ActivityFormatters {
     fun attendanceEditWindow(
         activityStartDate: Long,
         now: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = com.example.domain.common.AppTimeZone.ZONE_ID
     ): AttendanceEditWindow {
         if (activityStartDate <= 0) return AttendanceEditWindow.EXPIRED
         val activityDate = Instant.ofEpochMilli(activityStartDate).atZone(zoneId).toLocalDate()
@@ -55,7 +55,7 @@ object ActivityFormatters {
     fun isActivityStrictlyFuture(
         activityStartDate: Long,
         now: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = com.example.domain.common.AppTimeZone.ZONE_ID
     ): Boolean {
         if (activityStartDate <= 0) return false
         val activityDate = Instant.ofEpochMilli(activityStartDate).atZone(zoneId).toLocalDate()
@@ -66,7 +66,7 @@ object ActivityFormatters {
     fun isActivityTodayBefore4Am(
         activityStartDate: Long,
         now: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = com.example.domain.common.AppTimeZone.ZONE_ID
     ): Boolean {
         if (activityStartDate <= 0) return false
         val activityDate = Instant.ofEpochMilli(activityStartDate).atZone(zoneId).toLocalDate()
@@ -78,8 +78,8 @@ object ActivityFormatters {
     }
 
     private val arabicLocale = com.example.presentation.common.AppLocale.AR_DZ
-    private val fullDateFormatter = SimpleDateFormat("EEEE d MMMM yyyy", arabicLocale)
-    private val shortDateFormatter = SimpleDateFormat("d MMMM yyyy", arabicLocale)
+    private val fullDateFormatter = com.example.domain.common.AppTimeZone.newDateFormat("EEEE d MMMM yyyy", arabicLocale)
+    private val shortDateFormatter = com.example.domain.common.AppTimeZone.newDateFormat("d MMMM yyyy", arabicLocale)
 
     /**
      * تنسيق التاريخ أو النطاق الزمني باللغة العربية

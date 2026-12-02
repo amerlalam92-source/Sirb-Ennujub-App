@@ -106,7 +106,7 @@ fun ActivityFormScreen(
     val formState by viewModel.formUiState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
 
-    val dateFormatter = remember { SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
+    val dateFormatter = remember { com.example.domain.common.AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
 
     var typeDropdownExpanded by remember { mutableStateOf(false) }
     var showStartDatePicker by remember { mutableStateOf(false) }

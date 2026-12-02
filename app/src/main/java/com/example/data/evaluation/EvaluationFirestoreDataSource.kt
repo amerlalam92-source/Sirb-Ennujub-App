@@ -206,21 +206,20 @@ class EvaluationFirestoreDataSource(
 
             if (changes.isNotEmpty()) {
                 try {
-                    val logEntry = hashMapOf<String, Any?>(
-                        "timestamp" to System.currentTimeMillis(),
-                        "userId" to evaluation.leaderId,
-                        "userName" to evaluation.leaderName.ifBlank { "قائد كشفي" },
-                        "action" to "update",
-                        "targetType" to "evaluation",
-                        "targetId" to docId,
-                        "targetName" to "تقييم القرآن والكراس (${evaluation.activityId})",
-                        "details" to changes.joinToString(" | "),
-                        "meta" to meta
+                    val logEntry = com.example.data.log.ActivityLogEntryBuilder.build(
+                        userId = evaluation.leaderId,
+                        userName = evaluation.leaderName,
+                        action = "update",
+                        targetType = "evaluation",
+                        targetId = docId,
+                        targetName = "تقييم القرآن والكراس (${evaluation.activityId})",
+                        details = changes.joinToString(" | "),
+                        meta = meta,
+                        unitId = evaluation.unitId
                     )
-                    if (!evaluation.unitId.isNullOrBlank()) {
-                        logEntry["unitId"] = evaluation.unitId
+                    if (logEntry != null) {
+                        firestore.collection("activity_log").add(logEntry).await()
                     }
-                    firestore.collection("activity_log").add(logEntry).await()
                 } catch (e: Exception) {
                     Log.w("EvaluationDataSource", "Failed to write Quran/Notebook audit log: ${e.message}")
                 }

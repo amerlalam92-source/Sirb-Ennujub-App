@@ -82,7 +82,7 @@ fun ScoutProgressSection(
     var badgeToRevoke by remember { mutableStateOf<BadgeProgress?>(null) }
 
     val dateFormatter = remember {
-        SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
+        com.example.domain.common.AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
     }
 
     Column(

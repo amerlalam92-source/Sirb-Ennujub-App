@@ -94,7 +94,7 @@ fun ScoutProgressDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val dateFormatter = remember {
-        SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
+        com.example.domain.common.AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ)
     }
 
     BackHandler { onNavigateBack() }

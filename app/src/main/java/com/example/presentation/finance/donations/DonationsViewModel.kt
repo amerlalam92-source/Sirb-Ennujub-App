@@ -3,6 +3,7 @@ package com.example.presentation.finance.donations
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.domain.common.AppTimeZone
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceTransaction
 import com.example.domain.finance.FinanceTransactionType
@@ -40,12 +41,12 @@ class DonationsViewModel(
             .onEach { donationsList ->
                 val sorted = donationsList.sortedByDescending { it.date }
 
-                val now = Calendar.getInstance()
+                val now = AppTimeZone.newCalendar()
                 val currentYear = now.get(Calendar.YEAR)
                 val currentMonth = now.get(Calendar.MONTH)
 
                 val monthly = sorted.filter { tx ->
-                    val cal = Calendar.getInstance().apply { timeInMillis = tx.date }
+                    val cal = AppTimeZone.newCalendar(tx.date)
                     cal.get(Calendar.YEAR) == currentYear && cal.get(Calendar.MONTH) == currentMonth
                 }.sumOf { it.amount }
 

@@ -1,5 +1,6 @@
 package com.example.domain.attendance
 
+import com.example.domain.common.AppTimeZone
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -29,7 +30,7 @@ interface AttendanceRepository {
     fun observeAllAttendance(sinceTimestamp: Long = defaultScoutingYearStart()): Flow<List<Attendance>>
 
     companion object {
-        val ALGIERS_ZONE: ZoneId = ZoneId.of("Africa/Algiers")
+        val ALGIERS_ZONE: ZoneId = AppTimeZone.ZONE_ID
 
         fun defaultScoutingYearStart(
             nowMillis: Long = System.currentTimeMillis(),

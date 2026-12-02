@@ -349,7 +349,7 @@ class ScoutFirestoreDataSource(
             return Result.failure(IllegalArgumentException("صلة القرابة غير صحيحة"))
         }
 
-        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        val currentYear = com.example.domain.common.AppTimeZone.newCalendar().get(Calendar.YEAR)
         if (scout.joinYear < 2000 || scout.joinYear > currentYear) {
             return Result.failure(IllegalArgumentException("سنة الالتحاق غير صحيحة (بين 2000 و $currentYear)"))
         }
@@ -382,10 +382,10 @@ class ScoutFirestoreDataSource(
             } else {
                 val legacyJoinDate = doc.safeLong("joinDate", 0L)
                 if (legacyJoinDate > 0) {
-                    val cal = Calendar.getInstance().apply { timeInMillis = legacyJoinDate }
+                    val cal = com.example.domain.common.AppTimeZone.newCalendar(legacyJoinDate)
                     cal.get(Calendar.YEAR)
                 } else {
-                    Calendar.getInstance().get(Calendar.YEAR)
+                    com.example.domain.common.AppTimeZone.newCalendar().get(Calendar.YEAR)
                 }
             }
 

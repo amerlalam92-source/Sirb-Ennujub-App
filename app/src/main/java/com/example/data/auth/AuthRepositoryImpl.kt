@@ -72,7 +72,7 @@ class AuthRepositoryImpl(
     override suspend fun signUp(fullName: String, email: String, password: String): Result<Unit> {
         val authResult = dataSource.createUserWithEmail(email, password)
         val user = authResult.getOrElse { exception ->
-            Log.e(TAG, "Failed to create Firebase Auth user for $email", exception)
+            Log.e(TAG, "Failed to create Firebase Auth user", exception)
             return Result.failure(exception)
         }
 
@@ -94,18 +94,18 @@ class AuthRepositoryImpl(
         }
 
         val leaderData = hashMapOf(
-            "uid" to user.uid,
-            "fullName" to fullName.trim(),
-            "email" to email.trim(),
-            "createdAt" to Timestamp.now(),
-            "role" to "leader",
-            "isMainLeader" to false,
-            "status" to "pending",
-            "unitId" to "default"
+            LeaderFields.UID to user.uid,
+            LeaderFields.FULL_NAME to fullName.trim().take(LeaderFields.MAX_FULL_NAME_LENGTH),
+            LeaderFields.EMAIL to email.trim().take(LeaderFields.MAX_EMAIL_LENGTH),
+            LeaderFields.CREATED_AT to Timestamp.now(),
+            LeaderFields.ROLE to LeaderFields.ROLE_LEADER,
+            LeaderFields.IS_MAIN_LEADER to false,
+            LeaderFields.STATUS to LeaderFields.STATUS_PENDING,
+            LeaderFields.UNIT_ID to LeaderFields.DEFAULT_UNIT_ID
         )
 
         try {
-            firestore.collection("leaders")
+            firestore.collection(LeaderFields.COLLECTION_LEADERS)
                 .document(user.uid)
                 .set(leaderData)
                 .await()
@@ -114,7 +114,7 @@ class AuthRepositoryImpl(
             Log.w(TAG, "First attempt to write leader doc failed for ${user.uid}, retrying after 1.5s", firstError)
             try {
                 delay(1500)
-                firestore.collection("leaders")
+                firestore.collection(LeaderFields.COLLECTION_LEADERS)
                     .document(user.uid)
                     .set(leaderData)
                     .await()
@@ -155,30 +155,30 @@ class AuthRepositoryImpl(
      */
     private suspend fun ensureLeaderDocument(user: FirebaseUser) {
         try {
-            val docRef = firestore.collection("leaders").document(user.uid)
+            val docRef = firestore.collection(LeaderFields.COLLECTION_LEADERS).document(user.uid)
             val snapshot = docRef.get().await()
             val userPhotoUrl = user.photoUrl?.toString() ?: ""
 
             if (!snapshot.exists()) {
                 Log.d(TAG, "Leader document missing for ${user.uid}, auto-creating now.")
                 val leaderData = hashMapOf(
-                    "uid" to user.uid,
-                    "fullName" to (user.displayName ?: "قائد كشفي"),
-                    "email" to (user.email ?: ""),
-                    "photoUrl" to userPhotoUrl,
-                    "createdAt" to Timestamp.now(),
-                    "role" to "leader",
-                    "isMainLeader" to false,
-                    "status" to "pending",
-                    "unitId" to "default"
+                    LeaderFields.UID to user.uid,
+                    LeaderFields.FULL_NAME to (user.displayName ?: LeaderFields.DEFAULT_FULL_NAME).trim().take(LeaderFields.MAX_FULL_NAME_LENGTH),
+                    LeaderFields.EMAIL to (user.email ?: "").trim().take(LeaderFields.MAX_EMAIL_LENGTH),
+                    LeaderFields.PHOTO_URL to userPhotoUrl,
+                    LeaderFields.CREATED_AT to Timestamp.now(),
+                    LeaderFields.ROLE to LeaderFields.ROLE_LEADER,
+                    LeaderFields.IS_MAIN_LEADER to false,
+                    LeaderFields.STATUS to LeaderFields.STATUS_PENDING,
+                    LeaderFields.UNIT_ID to LeaderFields.DEFAULT_UNIT_ID
                 )
                 docRef.set(leaderData).await()
                 Log.d(TAG, "Leader document created successfully for ${user.uid}")
             } else {
                 val updates = mutableMapOf<String, Any>()
-                val storedPhotoUrl = snapshot.safeString("photoUrl")
+                val storedPhotoUrl = snapshot.safeString(LeaderFields.PHOTO_URL)
                 if (storedPhotoUrl.isEmpty() && userPhotoUrl.isNotEmpty()) {
-                    updates["photoUrl"] = userPhotoUrl
+                    updates[LeaderFields.PHOTO_URL] = userPhotoUrl
                 }
                 if (updates.isNotEmpty()) {
                     docRef.update(updates).await()
@@ -198,16 +198,16 @@ class AuthRepositoryImpl(
 
     private fun mapSnapshotToLeader(doc: DocumentSnapshot): Leader? {
         return try {
-            val uid = doc.safeNullableString("uid") ?: doc.id
-            val fullName = doc.safeNullableString("fullName")
+            val uid = doc.safeNullableString(LeaderFields.UID) ?: doc.id
+            val fullName = doc.safeNullableString(LeaderFields.FULL_NAME)
                 ?: doc.safeNullableString("displayName")
                 ?: doc.safeNullableString("name")
                 ?: "قائد"
-            val email = doc.safeString("email")
-            val role = doc.safeString("role", "leader")
-            val isMainLeader = doc.safeBoolean("isMainLeader", false)
-            val status = doc.safeString("status", "pending")
-            val unitId = doc.safeString("unitId", "default")
+            val email = doc.safeString(LeaderFields.EMAIL)
+            val role = doc.safeString(LeaderFields.ROLE, LeaderFields.ROLE_LEADER)
+            val isMainLeader = doc.safeBoolean(LeaderFields.IS_MAIN_LEADER, false)
+            val status = doc.safeString(LeaderFields.STATUS, LeaderFields.STATUS_PENDING)
+            val unitId = doc.safeString(LeaderFields.UNIT_ID, LeaderFields.DEFAULT_UNIT_ID)
             Leader(
                 uid = uid,
                 fullName = fullName.trim(),
@@ -225,8 +225,8 @@ class AuthRepositoryImpl(
     }
 
     override fun observeAllLeaders(): Flow<List<Leader>> = callbackFlow {
-        val fallbackState = ListenerFallbackState<Leader>("leaders", errorReporter)
-        val listener = firestore.collection("leaders")
+        val fallbackState = ListenerFallbackState<Leader>(LeaderFields.COLLECTION_LEADERS, errorReporter)
+        val listener = firestore.collection(LeaderFields.COLLECTION_LEADERS)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(TAG, "Error observing all leaders: ${error.message}", error)
@@ -251,7 +251,7 @@ class AuthRepositoryImpl(
                 flowOf(null)
             } else {
                 callbackFlow {
-                    val listener = firestore.collection("leaders").document(user.uid)
+                    val listener = firestore.collection(LeaderFields.COLLECTION_LEADERS).document(user.uid)
                         .addSnapshotListener { snapshot, error ->
                             if (error != null) {
                                 Log.w(TAG, "Error observing current leader ${user.uid}", error)
@@ -274,7 +274,7 @@ class AuthRepositoryImpl(
 
     override suspend fun getAllLeaders(excludeUid: String): Result<List<Leader>> {
         return try {
-            val snapshot = firestore.collection("leaders").get().await()
+            val snapshot = firestore.collection(LeaderFields.COLLECTION_LEADERS).get().await()
             val leaders = snapshot.documents.mapNotNull { doc ->
                 mapSnapshotToLeader(doc)
             }.filter { it.uid != excludeUid }
@@ -289,7 +289,7 @@ class AuthRepositoryImpl(
         val user = currentUser ?: return null
         cachedLeader?.takeIf { it.uid == user.uid }?.let { return it }
         return try {
-            val docRef = firestore.collection("leaders").document(user.uid)
+            val docRef = firestore.collection(LeaderFields.COLLECTION_LEADERS).document(user.uid)
             val cachedDoc = try {
                 docRef.get(com.google.firebase.firestore.Source.CACHE).await()
             } catch (_: Exception) {
@@ -321,9 +321,9 @@ class AuthRepositoryImpl(
 
     override suspend fun updateLeaderStatus(uid: String, status: String): Result<Unit> {
         return try {
-            firestore.collection("leaders")
+            firestore.collection(LeaderFields.COLLECTION_LEADERS)
                 .document(uid)
-                .update("status", status)
+                .update(LeaderFields.STATUS, status)
                 .await()
             Log.d(TAG, "Updated leader $uid status to $status")
             Result.success(Unit)
@@ -335,7 +335,7 @@ class AuthRepositoryImpl(
 
     override suspend fun deleteLeader(uid: String): Result<Unit> {
         return try {
-            firestore.collection("leaders")
+            firestore.collection(LeaderFields.COLLECTION_LEADERS)
                 .document(uid)
                 .delete()
                 .await()
@@ -349,9 +349,9 @@ class AuthRepositoryImpl(
 
     override suspend fun toggleMainLeader(uid: String, isMainLeader: Boolean): Result<Unit> {
         return try {
-            firestore.collection("leaders")
+            firestore.collection(LeaderFields.COLLECTION_LEADERS)
                 .document(uid)
-                .update("isMainLeader", isMainLeader)
+                .update(LeaderFields.IS_MAIN_LEADER, isMainLeader)
                 .await()
             Log.d(TAG, "Toggled main leader for $uid to $isMainLeader")
             Result.success(Unit)
@@ -369,7 +369,7 @@ class AuthRepositoryImpl(
         val uid = user.uid
         return try {
             val docsToDelete = mutableListOf<DocumentReference>()
-            docsToDelete.add(firestore.collection("leaders").document(uid))
+            docsToDelete.add(firestore.collection(LeaderFields.COLLECTION_LEADERS).document(uid))
 
             val evals = firestore.collection("evaluations")
                 .whereEqualTo("leaderId", uid)

@@ -238,7 +238,7 @@ class ActivityViewModel(
      * تهيئة الاستمارة للإضافة أو التعديل
      */
     fun initForm(activityId: String?) {
-        val today = Calendar.getInstance().timeInMillis
+        val today = com.example.domain.common.AppTimeZone.newCalendar().timeInMillis
         if (activityId.isNullOrBlank()) {
             _formUiState.value = ActivityFormUiState(
                 startDate = today,
@@ -558,7 +558,7 @@ class ActivityViewModel(
     private fun groupActivitiesSmartly(activities: List<Activity>): Map<String, List<Activity>> {
         val grouped = LinkedHashMap<String, MutableList<Activity>>()
 
-        val nowCal = Calendar.getInstance()
+        val nowCal = com.example.domain.common.AppTimeZone.newCalendar()
         val todayStart = (nowCal.clone() as Calendar).apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)

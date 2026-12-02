@@ -30,7 +30,7 @@ data class PlannedReminder(
  */
 object ActivityReminderPlanner {
 
-    val ALGIERS_ZONE: ZoneId = ZoneId.of("Africa/Algiers")
+    val ALGIERS_ZONE: ZoneId = com.example.domain.common.AppTimeZone.ZONE_ID
     const val MAX_REMINDERS_PER_RUN = 10
     const val QUIET_END_HOUR_EXCLUSIVE = 7
     const val QUIET_START_HOUR_INCLUSIVE = 21

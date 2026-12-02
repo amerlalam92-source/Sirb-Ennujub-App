@@ -205,9 +205,12 @@ fun LeadersEvaluationReportScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     // 1. بطاقات الإحصاءات السريعة (شبكة 2×2 بمساحات متكافئة)
+                    val activeLeadersCount = uiState.leaders.count {
+                        it.id != GeneralReportsViewModel.FORMER_LEADERS_COLUMN_ID
+                    }
                     LeadersSummaryGrid(
                         totalScouts = uiState.totalScouts,
-                        leadersCount = uiState.leaders.size,
+                        leadersCount = activeLeadersCount,
                         totalEvaluations = uiState.totalEvaluationsCount,
                         groupAverage = uiState.groupOverallAverage
                     )

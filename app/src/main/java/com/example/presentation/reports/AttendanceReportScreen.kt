@@ -59,11 +59,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.attendance.AttendanceStatus
+import com.example.domain.common.AppTimeZone
 import com.example.presentation.common.AppLocale
 import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.LocalAppTerms
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.Date
 
 /**
@@ -186,7 +186,7 @@ fun AttendanceReportScreen(
             else -> {
                 val horizontalScrollState = rememberScrollState()
                 val verticalScrollState = rememberScrollState()
-                val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", AppLocale.AR_DZ) }
+                val dateFormat = remember { AppTimeZone.newDateFormat("dd/MM/yyyy", AppLocale.AR_DZ) }
 
                 Column(
                     modifier = Modifier

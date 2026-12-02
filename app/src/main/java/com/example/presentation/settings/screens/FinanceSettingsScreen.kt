@@ -197,6 +197,7 @@ fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = uiState.presentAmount,
                             onValueChange = { viewModel.onFinanceFieldChanged("present_amount", it) },
+                            readOnly = !isMainLeader,
                             label = { Text(stringResource(id = R.string.settings_present_amount)) },
                             suffix = { Text(stringResource(id = R.string.settings_currency_suffix)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -211,6 +212,7 @@ fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = uiState.lateAmount,
                             onValueChange = { viewModel.onFinanceFieldChanged("late_amount", it) },
+                            readOnly = !isMainLeader,
                             label = { Text(stringResource(id = R.string.settings_late_amount)) },
                             suffix = { Text(stringResource(id = R.string.settings_currency_suffix)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -225,6 +227,7 @@ fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = uiState.veryLateAmount,
                             onValueChange = { viewModel.onFinanceFieldChanged("very_late_amount", it) },
+                            readOnly = !isMainLeader,
                             label = { Text(stringResource(id = R.string.settings_very_late_amount)) },
                             suffix = { Text(stringResource(id = R.string.settings_currency_suffix)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -239,6 +242,7 @@ fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = uiState.absentExcusedAmount,
                             onValueChange = { viewModel.onFinanceFieldChanged("absent_excused_amount", it) },
+                            readOnly = !isMainLeader,
                             label = { Text(stringResource(id = R.string.settings_excused_amount)) },
                             suffix = { Text(stringResource(id = R.string.settings_currency_suffix)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -253,6 +257,7 @@ fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = uiState.absentUnexcusedAmount,
                             onValueChange = { viewModel.onFinanceFieldChanged("absent_unexcused_amount", it) },
+                            readOnly = !isMainLeader,
                             label = { Text(stringResource(id = R.string.settings_unexcused_amount)) },
                             suffix = { Text(stringResource(id = R.string.settings_currency_suffix)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -294,6 +299,7 @@ fun FinanceSettingsScreen(
                         OutlinedTextField(
                             value = uiState.openingBalance,
                             onValueChange = { viewModel.onFinanceFieldChanged("opening_balance", it) },
+                            readOnly = !isMainLeader,
                             label = { Text(stringResource(id = R.string.settings_opening_balance_label)) },
                             suffix = { Text(stringResource(id = R.string.settings_currency_suffix)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -306,7 +312,14 @@ fun FinanceSettingsScreen(
                     }
                 }
 
-                // أزرار الحفظ واستعادة الافتراضي للإعدادات المالية
+                // أزرار الحفظ واستعادة الافتراضي للإعدادات المالية (للقائد الرئيسي فقط)
+                if (!isMainLeader) {
+                    Text(
+                        text = "تعديل الإعدادات المالية وحفظها متاح للقائد الرئيسي فقط",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -314,6 +327,7 @@ fun FinanceSettingsScreen(
                 ) {
                     TextButton(
                         onClick = { viewModel.resetFinanceToDefaults() },
+                        enabled = isMainLeader && !uiState.isSavingFinance,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("reset_finance_defaults_button")
@@ -329,7 +343,7 @@ fun FinanceSettingsScreen(
 
                     Button(
                         onClick = { viewModel.saveFinanceSettings() },
-                        enabled = !uiState.isSavingFinance,
+                        enabled = isMainLeader && !uiState.isSavingFinance,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("save_finance_settings_button"),

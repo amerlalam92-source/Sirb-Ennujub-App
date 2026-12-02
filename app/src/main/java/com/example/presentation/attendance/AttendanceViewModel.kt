@@ -287,10 +287,10 @@ class AttendanceViewModel(
             writeFailureReporter?.report(description, error)
         }
         if (isRecoverableOfflineOrTransient(error)) {
-            Log.w("AttendanceVM", "Recoverable async write warning for ${item.scout.fullName}: ${error.message}")
+            Log.w("AttendanceVM", "Recoverable async write warning for scout=${item.scout.id}: ${error.message}")
             return
         }
-        Log.e("AttendanceVM", "Async write failure for ${item.scout.fullName}: ${error.message}", error)
+        Log.e("AttendanceVM", "Async write failure for scout=${item.scout.id}: ${error.message}", error)
         viewModelScope.launch {
             recordSaveFailure(item, error, description)
         }
@@ -420,7 +420,7 @@ class AttendanceViewModel(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Log.e("AttendanceVM", "Unexpected error saving ${item.scout.fullName}: ${e.message}", e)
+                            Log.e("AttendanceVM", "Unexpected error saving scout=${item.scout.id}: ${e.message}", e)
                             recordSaveFailure(item, e)
                         } finally {
                             val remaining = pendingSavesCounter.decrementAndGet().coerceAtLeast(0)
@@ -592,7 +592,7 @@ class AttendanceViewModel(
                     attendanceError = attResult.exceptionOrNull()
                     Log.e(
                         "AttendanceVM",
-                        "Error saving attendance for ${item.scout.fullName}: ${attendanceError?.message}",
+                        "Error saving attendance for scout=${item.scout.id}: ${attendanceError?.message}",
                         attendanceError
                     )
                 }
@@ -605,7 +605,7 @@ class AttendanceViewModel(
                 }
                 attendanceFailed = true
                 attendanceError = e
-                Log.e("AttendanceVM", "Error saving attendance for ${item.scout.fullName}: ${e.message}", e)
+                Log.e("AttendanceVM", "Error saving attendance for scout=${item.scout.id}: ${e.message}", e)
             }
         }
 
@@ -1667,7 +1667,7 @@ class AttendanceViewModel(
             throw e
         } catch (e: Exception) {
             trackedDeferreds.forEach { if (!it.isCompleted) it.complete(Result.failure(e)) }
-            Log.e("AttendanceVM", "Error saving finance payment for ${scout.fullName}: ${e.message}", e)
+            Log.e("AttendanceVM", "Error saving finance payment for scout=${scout.id}: ${e.message}", e)
             Result.failure(e)
         }
     }

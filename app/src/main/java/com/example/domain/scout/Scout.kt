@@ -1,5 +1,6 @@
 package com.example.domain.scout
 
+import com.example.domain.common.AppTimeZone
 import java.util.Calendar
 
 /**
@@ -17,7 +18,7 @@ data class Scout(
     val guardianRelation: String = RELATION_FATHER, // صلة القرابة (أب، جد، عم، خال، أخ، أخرى)
     val address: String = "", // العنوان
     val school: String = "", // المدرسة
-    val joinYear: Int = Calendar.getInstance().get(Calendar.YEAR), // سنة الالتحاق بالكشافة
+    val joinYear: Int = AppTimeZone.newCalendar().get(Calendar.YEAR), // سنة الالتحاق بالكشافة
     val status: String = STATUS_ACTIVE, // "active" أو "archived"
     val notes: String = "", // ملاحظات
     val creditBalance: Int = 0, // رصيد مقدم للشبل
@@ -48,8 +49,8 @@ data class Scout(
     val age: Int
         get() {
             if (birthDate <= 0L) return 0
-            val birthCal = Calendar.getInstance().apply { timeInMillis = birthDate }
-            val nowCal = Calendar.getInstance()
+            val birthCal = AppTimeZone.newCalendar(birthDate)
+            val nowCal = AppTimeZone.newCalendar()
             var calculatedAge = nowCal.get(Calendar.YEAR) - birthCal.get(Calendar.YEAR)
             if (nowCal.get(Calendar.DAY_OF_YEAR) < birthCal.get(Calendar.DAY_OF_YEAR)) {
                 calculatedAge--

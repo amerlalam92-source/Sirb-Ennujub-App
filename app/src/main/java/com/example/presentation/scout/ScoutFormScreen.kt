@@ -77,8 +77,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.common.AppTimeZone
 import com.example.domain.scout.Scout
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -99,8 +99,8 @@ fun ScoutFormScreen(
     val formState by viewModel.formUiState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
 
-    val dateFormatter = remember { SimpleDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
-    val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
+    val dateFormatter = remember { AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
+    val currentYear = remember { AppTimeZone.newCalendar().get(Calendar.YEAR) }
     val availableYears = remember { (currentYear downTo 2000).toList() }
 
     var showBirthDatePicker by remember { mutableStateOf(false) }

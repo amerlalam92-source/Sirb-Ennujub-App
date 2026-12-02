@@ -9,6 +9,7 @@ import com.example.data.common.DataLoadErrorReporter
 import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityRepository
 import com.example.domain.activity.ActivityType
+import com.example.domain.common.AppTimeZone
 import com.example.domain.attendance.ScoutStatistics
 import com.example.domain.attendance.usecases.ComputeScoutStatisticsUseCase
 import com.example.domain.scout.DuplicateScoutException
@@ -410,7 +411,7 @@ class ScoutViewModel(
      * تهيئة الاستمارة للإضافة أو التعديل
      */
     fun initForm(scoutId: String?) {
-        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        val currentYear = AppTimeZone.newCalendar().get(Calendar.YEAR)
         if (scoutId.isNullOrBlank()) {
             _formUiState.value = ScoutFormUiState(
                 joinYear = currentYear,
@@ -551,14 +552,14 @@ class ScoutViewModel(
         }
 
         // التحقق من تاريخ الميلاد
-        val nowCal = Calendar.getInstance()
-        val minCal = Calendar.getInstance().apply { set(2000, Calendar.JANUARY, 1) }
+        val nowCal = AppTimeZone.newCalendar()
+        val minCal = AppTimeZone.newCalendar().apply { set(2000, Calendar.JANUARY, 1) }
 
         if (birthDate <= 0L) {
             birthErr = R.string.error_birth_date_required
             hasError = true
         } else {
-            val birthCal = Calendar.getInstance().apply { timeInMillis = birthDate }
+            val birthCal = AppTimeZone.newCalendar(birthDate)
             if (birthCal.after(nowCal) || birthCal.before(minCal)) {
                 birthErr = R.string.error_birth_date_invalid
                 hasError = true
@@ -596,7 +597,7 @@ class ScoutViewModel(
         }
 
         // التحقق من سنة الالتحاق
-        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        val currentYear = AppTimeZone.newCalendar().get(Calendar.YEAR)
         if (joinYear < 2000 || joinYear > currentYear) {
             joinYearErr = R.string.error_join_year_required
             hasError = true

@@ -40,12 +40,12 @@ class ExpensesViewModel(
         observeJob = repository.observeTransactionsByType(FinanceTransactionType.EXPENSE)
             .onEach { list ->
                 val sorted = list.sortedByDescending { it.date }
-                val now = Calendar.getInstance()
+                val now = com.example.domain.common.AppTimeZone.newCalendar()
                 val currentYear = now.get(Calendar.YEAR)
                 val currentMonth = now.get(Calendar.MONTH)
 
                 val monthlySum = sorted.filter { tx ->
-                    val cal = Calendar.getInstance().apply { timeInMillis = tx.date }
+                    val cal = com.example.domain.common.AppTimeZone.newCalendar(tx.date)
                     cal.get(Calendar.YEAR) == currentYear && cal.get(Calendar.MONTH) == currentMonth
                 }.sumOf { it.amount }
 

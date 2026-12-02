@@ -1,21 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="app_settings_cache.xml" />
-        <exclude domain="sharedpref" path="branding_prefs.xml" />
-        <exclude domain="sharedpref" path="app_migrations.xml" />
-        <exclude domain="sharedpref" path="scout_reminder_preferences.xml" />
-        <exclude domain="database" path="." />
+        <exclude domain="root" path="." />
         <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
         <exclude domain="external" path="." />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="sharedpref" path="app_settings_cache.xml" />
-        <exclude domain="sharedpref" path="branding_prefs.xml" />
-        <exclude domain="sharedpref" path="app_migrations.xml" />
-        <exclude domain="sharedpref" path="scout_reminder_preferences.xml" />
-        <exclude domain="database" path="." />
+        <exclude domain="root" path="." />
         <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
         <exclude domain="external" path="." />
     </device-transfer>
 </data-extraction-rules>
