@@ -1016,6 +1016,8 @@ class AtomicFinancialBatchesTest {
             return Result.success(Unit)
         }
         override suspend fun updateSubscriptionDebtManually(subscriptionId: String, newDebtAmount: Int): Result<Unit> = Result.success(Unit)
+        override suspend fun applyManualPayment(subscriptionId: String, newPaidAmount: Int, expectedPaidAmount: Int): Result<Unit> = Result.success(Unit)
+        override suspend fun updateSubscriptionRequiredAmount(subscriptionId: String, newRequiredAmount: Int, requiredByStatus: Map<String, Int>?): Result<Unit> = Result.success(Unit)
         override fun observeSettings(): Flow<FinanceSettings> = flowOf(
             FinanceSettings(
                 presentAmount = requiredAmount,

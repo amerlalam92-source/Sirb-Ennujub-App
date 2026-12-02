@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.domain.hobby.HobbyBadgeProgress
 import com.example.domain.hobby.usecases.ObserveHobbyBadgeProgressForScoutUseCase
 import com.example.domain.scout.ScoutRepository
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,7 +50,7 @@ class ScoutHobbyBadgesViewModel(
         ) as ScoutHobbyBadgesUiState
     }.catch { throwable ->
         Log.w("ScoutHobbyBadgesVM", "Error observing scout hobby badges", throwable)
-        emit(ScoutHobbyBadgesUiState.Error(throwable.localizedMessage ?: "حدث خطأ غير متوقع أثناء تحميل شارات الشبل"))
+        emit(ScoutHobbyBadgesUiState.Error(UserErrorMapper.toArabic(throwable, "حدث خطأ غير متوقع أثناء تحميل شارات الشبل")))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),

@@ -38,6 +38,8 @@ sealed interface QuranScoutsUiState {
         val selectedFilter: QuranScoutsFilter = QuranScoutsFilter.ALL,
         val enrolledCount: Int = 0,
         val totalScoutsCount: Int = 0,
-        val userMessage: String? = null
+        val userMessage: String? = null,
+        val isSaving: Boolean = false,
+        val isDeleting: Boolean = false
     ) : QuranScoutsUiState
 }

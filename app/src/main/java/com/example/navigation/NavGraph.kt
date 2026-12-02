@@ -479,7 +479,8 @@ fun ScoutNavGraph(
                     attendanceRepository = appContainer.attendanceRepository,
                     getAttendanceForActivityUseCase = appContainer.getAttendanceForActivityUseCase,
                     getAttendanceRowsForActivityUseCase = appContainer.getAttendanceRowsForActivityUseCase,
-                    termsRepository = appContainer.termsRepository
+                    termsRepository = appContainer.termsRepository,
+                    authRepository = appContainer.authRepository
                 )
             )
 
@@ -520,7 +521,8 @@ fun ScoutNavGraph(
                     attendanceRepository = appContainer.attendanceRepository,
                     getAttendanceForActivityUseCase = appContainer.getAttendanceForActivityUseCase,
                     getAttendanceRowsForActivityUseCase = appContainer.getAttendanceRowsForActivityUseCase,
-                    termsRepository = appContainer.termsRepository
+                    termsRepository = appContainer.termsRepository,
+                    authRepository = appContainer.authRepository
                 )
             )
 
@@ -565,7 +567,8 @@ fun ScoutNavGraph(
                     deleteActivityUseCase = appContainer.deleteActivityUseCase,
                     attendanceRepository = appContainer.attendanceRepository,
                     getAttendanceForActivityUseCase = appContainer.getAttendanceForActivityUseCase,
-                    termsRepository = appContainer.termsRepository
+                    termsRepository = appContainer.termsRepository,
+                    authRepository = appContainer.authRepository
                 )
             )
 
@@ -1334,7 +1337,8 @@ fun ScoutNavGraph(
                 factory = com.example.presentation.finance.subscriptions.SubscriptionDetailViewModel.Factory(
                     activityId = activityId,
                     repository = appContainer.financeRepository,
-                    activityRepository = appContainer.activityRepository
+                    activityRepository = appContainer.activityRepository,
+                    authRepository = appContainer.authRepository
                 )
             )
 

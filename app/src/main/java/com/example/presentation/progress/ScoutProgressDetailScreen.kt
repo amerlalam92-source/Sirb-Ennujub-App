@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.LocalAppTerms
+import com.example.presentation.common.UserErrorMapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -146,7 +147,7 @@ fun ScoutProgressDetailScreen(
                                     )
                                 } catch (e: Exception) {
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("تعذر تصدير ملف PDF: ${e.localizedMessage}")
+                                        snackbarHostState.showSnackbar(UserErrorMapper.toArabic(e, "تعذر تصدير ملف PDF"))
                                     }
                                 }
                             },

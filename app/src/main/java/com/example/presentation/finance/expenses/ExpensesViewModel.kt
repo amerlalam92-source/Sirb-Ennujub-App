@@ -7,6 +7,7 @@ import com.example.domain.finance.ExpenseCategory
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceTransaction
 import com.example.domain.finance.FinanceTransactionType
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -209,7 +210,10 @@ class ExpensesViewModel(
                 _uiState.update {
                     it.copy(
                         formState = form.copy(isSaving = false),
-                        errorMessage = result.exceptionOrNull()?.message ?: "حدث خطأ أثناء حفظ المصروف"
+                        errorMessage = UserErrorMapper.toArabic(
+                            result.exceptionOrNull(),
+                            "حدث خطأ أثناء حفظ المصروف"
+                        )
                     )
                 }
             }
@@ -240,7 +244,10 @@ class ExpensesViewModel(
                 _uiState.update {
                     it.copy(
                         deleteConfirmExpense = null,
-                        errorMessage = result.exceptionOrNull()?.message ?: "فشل في حذف المصروف"
+                        errorMessage = UserErrorMapper.toArabic(
+                            result.exceptionOrNull(),
+                            "فشل في حذف المصروف"
+                        )
                     )
                 }
             }

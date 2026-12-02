@@ -22,13 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Star
@@ -181,7 +181,7 @@ fun ScoutEvaluationDialog(
     // حوار تأكيد الحذف
     if (showDeleteConfirmation && existingEvaluation != null && onDelete != null) {
         AppAlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
+            onDismissRequest = { if (!isSaving) showDeleteConfirmation = false },
             title = {
                 Text(
                     text = stringResource(id = R.string.action_delete_evaluation),
@@ -197,21 +197,29 @@ fun ScoutEvaluationDialog(
                         showDeleteConfirmation = false
                         onDelete(existingEvaluation.id)
                     },
+                    enabled = !isSaving,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text(stringResource(id = R.string.action_delete_evaluation))
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showDeleteConfirmation = false }) {
+                OutlinedButton(
+                    onClick = { showDeleteConfirmation = false },
+                    enabled = !isSaving
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
-            }
+            },
+            properties = DialogProperties(
+                dismissOnBackPress = !isSaving,
+                dismissOnClickOutside = !isSaving
+            )
         )
     }
 
     AppDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         properties = DialogProperties(
             dismissOnBackPress = !isSaving,
             dismissOnClickOutside = !isSaving,
@@ -354,7 +362,7 @@ fun ScoutEvaluationDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.MenuBook,
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)

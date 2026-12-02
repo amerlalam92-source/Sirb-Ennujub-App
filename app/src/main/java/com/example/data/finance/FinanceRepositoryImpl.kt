@@ -20,6 +20,8 @@ import com.example.domain.finance.FinanceSubscription
 import com.example.domain.finance.FinanceSummary
 import com.example.domain.finance.FinanceTransaction
 import com.example.domain.finance.FinanceTransactionType
+import com.example.domain.common.UserFacingException
+import com.example.domain.finance.ManualPaymentPlanner
 import com.example.domain.finance.OfflineDebtBatchOp
 import com.example.domain.finance.OfflineDebtPaymentBatchPlanner
 import com.example.domain.finance.OfflineReversalBatchOp
@@ -31,6 +33,7 @@ import com.example.domain.finance.SubscriptionDeltaPlanner
 import com.example.domain.finance.SubscriptionStatus
 import android.util.Log
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
@@ -493,7 +496,23 @@ class FinanceRepositoryImpl(
                         now = now
                     )
                     if (computed.changed) {
-                        tx.set(docRef, dataSource.mapSubscriptionToMap(computed.prepared))
+                        if (existing != null) {
+                            val paidDelta = computed.prepared.paidAmount - existing.paidAmount
+                            tx.update(
+                                docRef,
+                                FinanceFirestoreDataSource.buildExistingSubscriptionUpdateMap(
+                                    prepared = computed.prepared,
+                                    existing = existing,
+                                    paidDelta = paidDelta
+                                )
+                            )
+                        } else {
+                            tx.set(
+                                docRef,
+                                FinanceFirestoreDataSource.buildNewSubscriptionMergeMap(computed.prepared),
+                                SetOptions.merge()
+                            )
+                        }
                     }
                     computed
                 }.await()
@@ -1514,6 +1533,167 @@ class FinanceRepositoryImpl(
         }
     }
 
+    private data class ManualPaymentTxOutcome(
+        val existing: FinanceSubscription,
+        val plan: ManualPaymentPlanner.PaymentPlan,
+        val unitId: String?
+    )
+
+    override suspend fun applyManualPayment(
+        subscriptionId: String,
+        newPaidAmount: Int,
+        expectedPaidAmount: Int
+    ): Result<Unit> {
+        if (subscriptionId.isBlank()) {
+            return Result.failure(UserFacingException("معرف الاشتراك مفقود"))
+        }
+        return try {
+            val currentUser = authRepository.currentUser
+            val fallbackLeaderUnitId = authRepository.getCurrentLeader()?.unitId
+            val docRef = firestore.collection(FinanceFirestoreDataSource.COLLECTION_SUBSCRIPTIONS).document(subscriptionId)
+            val now = System.currentTimeMillis()
+
+            val outcome = firestore.runTransaction { tx ->
+                val snapshot = tx.get(docRef)
+                val existing = if (snapshot.exists()) dataSource.mapDocumentToSubscription(snapshot) else null
+                if (existing == null) {
+                    throw UserFacingException("لم يتم العثور على اشتراك هذا الشبل")
+                }
+
+                val plan = ManualPaymentPlanner.planPayment(
+                    currentServerPaid = existing.paidAmount,
+                    currentServerRequired = existing.requiredAmount,
+                    expectedPaid = expectedPaidAmount,
+                    targetPaid = newPaidAmount
+                ).getOrElse { throw it }
+
+                val currentUnitId = existing.unitId ?: fallbackLeaderUnitId
+                if (plan.changed) {
+                    val updates = mutableMapOf<String, Any?>(
+                        "paidAmount" to FieldValue.increment(plan.paidDelta.toLong()),
+                        "debtAmount" to plan.newDebtAmount,
+                        "updatedAt" to now
+                    )
+                    if (existing.unitId.isNullOrBlank() && !currentUnitId.isNullOrBlank()) {
+                        updates["unitId"] = currentUnitId
+                    }
+                    tx.update(docRef, updates)
+                }
+                ManualPaymentTxOutcome(
+                    existing = existing,
+                    plan = plan,
+                    unitId = currentUnitId
+                )
+            }.await()
+
+            if (outcome.plan.changed) {
+                try {
+                    activityLogDataSource.logActivity(
+                        userId = currentUser?.uid ?: "",
+                        userName = currentUser?.displayName ?: "قائد كشفي",
+                        action = "update",
+                        targetType = "finance_subscription",
+                        targetId = subscriptionId,
+                        targetName = "اشتراك: ${outcome.existing.scoutFullName}",
+                        details = "المدفوع: من ${outcome.existing.paidAmount} دج إلى ${outcome.plan.newPaidAmount} دج | المتبقي: ${outcome.plan.newDebtAmount} دج",
+                        unitId = outcome.unitId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("FinanceRepo", "Error logging applyManualPayment: ${e.message}", e)
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("FinanceRepo", "Error applying manual payment: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    private data class RequiredAmountTxOutcome(
+        val existing: FinanceSubscription,
+        val plan: ManualPaymentPlanner.RequiredAmountPlan,
+        val unitId: String?
+    )
+
+    override suspend fun updateSubscriptionRequiredAmount(
+        subscriptionId: String,
+        newRequiredAmount: Int,
+        requiredByStatus: Map<String, Int>?
+    ): Result<Unit> {
+        if (subscriptionId.isBlank()) {
+            return Result.failure(UserFacingException("معرف الاشتراك مفقود"))
+        }
+        return try {
+            val currentUser = authRepository.currentUser
+            val fallbackLeaderUnitId = authRepository.getCurrentLeader()?.unitId
+            val docRef = firestore.collection(FinanceFirestoreDataSource.COLLECTION_SUBSCRIPTIONS).document(subscriptionId)
+            val now = System.currentTimeMillis()
+
+            val outcome = firestore.runTransaction { tx ->
+                val snapshot = tx.get(docRef)
+                val existing = if (snapshot.exists()) dataSource.mapDocumentToSubscription(snapshot) else null
+                if (existing == null) {
+                    throw UserFacingException("لم يتم العثور على اشتراك هذا الشبل")
+                }
+
+                val resolvedRequired = requiredByStatus?.get(existing.attendanceStatus.key) ?: newRequiredAmount
+                val plan = ManualPaymentPlanner.planRequiredAmountUpdate(
+                    currentServerPaid = existing.paidAmount,
+                    currentServerRequired = existing.requiredAmount,
+                    currentServerDebt = existing.debtAmount,
+                    newRequiredAmount = resolvedRequired
+                )
+
+                val currentUnitId = existing.unitId ?: fallbackLeaderUnitId
+                if (plan.changed) {
+                    val updates = mutableMapOf<String, Any?>(
+                        "requiredAmount" to plan.newRequiredAmount,
+                        "debtAmount" to plan.newDebtAmount,
+                        "updatedAt" to now
+                    )
+                    if (existing.unitId.isNullOrBlank() && !currentUnitId.isNullOrBlank()) {
+                        updates["unitId"] = currentUnitId
+                    }
+                    tx.update(docRef, updates)
+                }
+                RequiredAmountTxOutcome(
+                    existing = existing,
+                    plan = plan,
+                    unitId = currentUnitId
+                )
+            }.await()
+
+            if (outcome.plan.changed) {
+                try {
+                    activityLogDataSource.logActivity(
+                        userId = currentUser?.uid ?: "",
+                        userName = currentUser?.displayName ?: "قائد كشفي",
+                        action = "update",
+                        targetType = "finance_subscription",
+                        targetId = subscriptionId,
+                        targetName = "اشتراك: ${outcome.existing.scoutFullName}",
+                        details = "المطلوب: من ${outcome.existing.requiredAmount} دج إلى ${outcome.plan.newRequiredAmount} دج | المتبقي: ${outcome.plan.newDebtAmount} دج",
+                        unitId = outcome.unitId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("FinanceRepo", "Error logging updateSubscriptionRequiredAmount: ${e.message}", e)
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("FinanceRepo", "Error updating required amount: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
     // =============================================================
     // Settings (إعدادات المالية)
     // =============================================================
@@ -1904,6 +2084,9 @@ class FinanceRepositoryImpl(
     }
 
     override suspend fun deleteCollectionsForActivity(activityId: String): Result<Unit> {
+        if (authRepository.getCurrentLeader()?.isMainLeader != true) {
+            return Result.failure(UserFacingException("حذف تحصيلات النشاط متاح للقائد الرئيسي فقط"))
+        }
         if (activityId.isBlank()) return Result.success(Unit)
         return try {
             val subsSnapshot = firestore.collection("finance_subscriptions")

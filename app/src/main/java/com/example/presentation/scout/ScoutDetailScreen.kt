@@ -129,6 +129,7 @@ fun ScoutDetailScreen(
     val scoutSubscriptions by viewModel.scoutSubscriptions.collectAsStateWithLifecycle()
     val progressMessage by viewModel.progressMessage.collectAsStateWithLifecycle()
     val isMainLeader by viewModel.isMainLeader.collectAsStateWithLifecycle()
+    val isActionBusy by viewModel.isActionBusy.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
 
@@ -647,7 +648,7 @@ fun ScoutDetailScreen(
     if (showDeleteDialog) {
         val scoutName = (detailState as? ScoutDetailUiState.Success)?.scout?.fullName ?: ""
         AppAlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { if (!isActionBusy) showDeleteDialog = false },
             title = {
                 Text(
                     text = replaceCustomWords(stringResource(id = R.string.action_delete_scout), terms),
@@ -664,26 +665,46 @@ fun ScoutDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        showDeleteDialog = false
-                        viewModel.deleteScout(scoutId) {
-                            onNavigateBack()
+                        if (!isActionBusy) {
+                            viewModel.deleteScout(
+                                id = scoutId,
+                                onFinished = { showDeleteDialog = false }
+                            ) {
+                                onNavigateBack()
+                            }
                         }
                     },
+                    enabled = !isActionBusy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
                     modifier = Modifier.testTag("confirm_delete_scout_button")
                 ) {
-                    Text(stringResource(id = R.string.action_delete))
+                    if (isActionBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                    } else {
+                        Text(stringResource(id = R.string.action_delete))
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    onClick = { if (!isActionBusy) showDeleteDialog = false },
+                    enabled = !isActionBusy
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
             },
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = !isActionBusy,
+                dismissOnClickOutside = !isActionBusy
+            )
         )
     }
 

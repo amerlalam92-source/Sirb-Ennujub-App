@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.presentation.common.AppAlertDialog
@@ -411,8 +412,13 @@ fun FinanceSettingsScreen(
 
         // حوار تأكيد تنظيف السجلات المالية المعلقة
         if (isMainLeader && uiState.isCleanOrphanedDialogOpen) {
+            val isCleaning = uiState.isCleaningOrphanedRecords
             AppAlertDialog(
-                onDismissRequest = { viewModel.onDismissCleanOrphanedDialog() },
+                onDismissRequest = { if (!isCleaning) viewModel.onDismissCleanOrphanedDialog() },
+                properties = DialogProperties(
+                    dismissOnBackPress = !isCleaning,
+                    dismissOnClickOutside = !isCleaning
+                ),
                 title = {
                     Text(
                         text = stringResource(id = R.string.dialog_clean_orphaned_title),
@@ -428,15 +434,25 @@ fun FinanceSettingsScreen(
                 confirmButton = {
                     TextButton(
                         onClick = { viewModel.onConfirmCleanOrphanedRecords() },
+                        enabled = !isCleaning,
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("confirm_clean_orphaned_button")
                     ) {
-                        Text(stringResource(id = R.string.action_clean))
+                        if (isCleaning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text(stringResource(id = R.string.action_clean))
+                        }
                     }
                 },
                 dismissButton = {
                     TextButton(
                         onClick = { viewModel.onDismissCleanOrphanedDialog() },
+                        enabled = !isCleaning,
                         modifier = Modifier.testTag("cancel_clean_orphaned_button")
                     ) {
                         Text(stringResource(id = R.string.action_cancel))

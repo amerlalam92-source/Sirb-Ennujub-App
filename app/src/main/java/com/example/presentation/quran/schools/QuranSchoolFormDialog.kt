@@ -7,19 +7,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.School
 import com.example.presentation.common.AppAlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.domain.quran.QuranSchool
 
@@ -45,6 +48,7 @@ import com.example.domain.quran.QuranSchool
 @Composable
 fun QuranSchoolFormDialog(
     initialSchool: QuranSchool? = null,
+    isSaving: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (name: String, teacherName: String, teacherPhone: String, address: String?, notes: String?) -> Unit
 ) {
@@ -64,7 +68,11 @@ fun QuranSchoolFormDialog(
     val isPhoneValid = cleanPhone.length in 9..10
 
     AppAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving
+        ),
         title = {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -95,6 +103,7 @@ fun QuranSchoolFormDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(R.string.quran_schools_school_name) + " *") },
                     leadingIcon = {
                         Icon(Icons.Default.School, contentDescription = null)
@@ -116,6 +125,7 @@ fun QuranSchoolFormDialog(
                 OutlinedTextField(
                     value = teacherName,
                     onValueChange = { teacherName = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(R.string.quran_schools_teacher_name) + " *") },
                     leadingIcon = {
                         Icon(Icons.Default.Person, contentDescription = null)
@@ -139,6 +149,7 @@ fun QuranSchoolFormDialog(
                     onValueChange = { input ->
                         teacherPhone = input.filter { it.isDigit() }
                     },
+                    enabled = !isSaving,
                     label = { Text(stringResource(R.string.quran_schools_teacher_phone) + " *") },
                     placeholder = { Text("05xxxxxxxx / 06xxxxxxxx") },
                     leadingIcon = {
@@ -162,6 +173,7 @@ fun QuranSchoolFormDialog(
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(R.string.quran_schools_address)) },
                     leadingIcon = {
                         Icon(Icons.Default.Place, contentDescription = null)
@@ -177,9 +189,10 @@ fun QuranSchoolFormDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(R.string.quran_schools_notes)) },
                     leadingIcon = {
-                        Icon(Icons.Default.Notes, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = null)
                     },
                     minLines = 2,
                     maxLines = 4,
@@ -204,14 +217,24 @@ fun QuranSchoolFormDialog(
                         )
                     }
                 },
+                enabled = !isSaving,
                 modifier = Modifier.testTag("school_save_button")
             ) {
-                Text(stringResource(R.string.quran_schools_save))
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text(stringResource(R.string.quran_schools_save))
+                }
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                enabled = !isSaving,
                 modifier = Modifier.testTag("school_cancel_button")
             ) {
                 Text(stringResource(R.string.quran_schools_cancel))

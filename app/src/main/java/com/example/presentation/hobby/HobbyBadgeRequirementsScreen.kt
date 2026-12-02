@@ -16,11 +16,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -60,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.hobby.HobbyBadgeRequirement
@@ -170,7 +171,7 @@ fun HobbyBadgeRequirementsScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Checklist,
+                                imageVector = Icons.AutoMirrored.Filled.FactCheck,
                                 contentDescription = null,
                                 modifier = Modifier.size(72.dp),
                                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
@@ -227,13 +228,17 @@ fun HobbyBadgeRequirementsScreen(
         }
     }
 
+    val isSaving = (uiState as? HobbyBadgeRequirementsUiState.Success)?.isSaving == true
+    val isDeleting = (uiState as? HobbyBadgeRequirementsUiState.Success)?.isDeleting == true
+
     // Add dialog
     if (showAddDialog) {
         HobbyRequirementSimpleDialog(
             initialTitle = "",
             initialDescription = "",
             titleText = stringResource(id = R.string.hobby_add_requirement),
-            onDismiss = { showAddDialog = false },
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) showAddDialog = false },
             onConfirm = { title, desc ->
                 viewModel.addRequirement(title, desc) {
                     showAddDialog = false
@@ -248,7 +253,8 @@ fun HobbyBadgeRequirementsScreen(
             initialTitle = req.title,
             initialDescription = req.description,
             titleText = "تعديل المتطلب",
-            onDismiss = { editingReq = null },
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) editingReq = null },
             onConfirm = { title, desc ->
                 viewModel.updateRequirement(req.copy(title = title, description = desc)) {
                     editingReq = null
@@ -260,7 +266,11 @@ fun HobbyBadgeRequirementsScreen(
     // Delete confirm
     reqToDelete?.let { req ->
         AppAlertDialog(
-            onDismissRequest = { reqToDelete = null },
+            onDismissRequest = { if (!isDeleting) reqToDelete = null },
+            properties = DialogProperties(
+                dismissOnBackPress = !isDeleting,
+                dismissOnClickOutside = !isDeleting
+            ),
             title = {
                 Text(
                     text = stringResource(id = R.string.dialog_delete_title),
@@ -271,22 +281,34 @@ fun HobbyBadgeRequirementsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val id = req.id
-                        reqToDelete = null
-                        viewModel.deleteRequirement(id, onCannotDelete = {
-                            showCannotDeleteDialog = true
-                        })
+                        viewModel.deleteRequirement(
+                            id = req.id,
+                            onCannotDelete = { showCannotDeleteDialog = true },
+                            onFinished = { reqToDelete = null }
+                        )
                     },
+                    enabled = !isDeleting,
                     modifier = Modifier.testTag("confirm_delete_hobby_req_button")
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.delete_action),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(id = R.string.delete_action),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { reqToDelete = null }) {
+                TextButton(
+                    onClick = { reqToDelete = null },
+                    enabled = !isDeleting
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
             }
@@ -488,6 +510,7 @@ private fun HobbyRequirementSimpleDialog(
     initialTitle: String,
     initialDescription: String,
     titleText: String,
+    isSaving: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (title: String, description: String) -> Unit
 ) {
@@ -498,7 +521,11 @@ private fun HobbyRequirementSimpleDialog(
     val isTitleValid = title.trim().length >= 2
 
     AppAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving
+        ),
         title = {
             Text(text = titleText, fontWeight = FontWeight.Bold)
         },
@@ -511,6 +538,7 @@ private fun HobbyRequirementSimpleDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
+                    enabled = !isSaving,
                     label = { Text("نص المتطلب") },
                     isError = isSubmitted && !isTitleValid,
                     supportingText = {
@@ -530,6 +558,7 @@ private fun HobbyRequirementSimpleDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
+                    enabled = !isSaving,
                     label = { Text("الوصف (اختياري)") },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -547,13 +576,24 @@ private fun HobbyRequirementSimpleDialog(
                         onConfirm(title.trim(), description.trim())
                     }
                 },
+                enabled = !isSaving,
                 modifier = Modifier.testTag("save_hobby_req_button")
             ) {
-                Text(stringResource(id = R.string.action_save))
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(stringResource(id = R.string.action_save))
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSaving
+            ) {
                 Text(stringResource(id = R.string.cancel_action))
             }
         }

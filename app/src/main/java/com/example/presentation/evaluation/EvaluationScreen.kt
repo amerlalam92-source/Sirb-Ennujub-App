@@ -24,13 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
@@ -69,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.evaluation.CriteriaType
@@ -114,7 +115,7 @@ fun EvaluationScreen(
     // حوار تأكيد الحذف من القائمة المنبثقة لسطر الشبل
     uiState.pendingDeleteEvaluationId?.let { evalId ->
         AppAlertDialog(
-            onDismissRequest = { viewModel.setPendingDeleteEvaluation(null) },
+            onDismissRequest = { if (!uiState.isSaving) viewModel.setPendingDeleteEvaluation(null) },
             title = {
                 Text(
                     text = stringResource(id = R.string.action_delete_evaluation),
@@ -127,16 +128,32 @@ fun EvaluationScreen(
             confirmButton = {
                 Button(
                     onClick = { viewModel.deleteEvaluation(evalId) },
+                    enabled = !uiState.isSaving,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(stringResource(id = R.string.action_delete_evaluation))
+                    if (uiState.isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                    } else {
+                        Text(stringResource(id = R.string.action_delete_evaluation))
+                    }
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { viewModel.setPendingDeleteEvaluation(null) }) {
+                OutlinedButton(
+                    onClick = { viewModel.setPendingDeleteEvaluation(null) },
+                    enabled = !uiState.isSaving
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
-            }
+            },
+            properties = DialogProperties(
+                dismissOnBackPress = !uiState.isSaving,
+                dismissOnClickOutside = !uiState.isSaving
+            )
         )
     }
 
@@ -337,7 +354,7 @@ private fun QuarterlyEvaluationContent(
                         readOnly = true,
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Default.MenuBook,
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )

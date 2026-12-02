@@ -21,9 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LocalActivity
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PieChart
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -264,7 +264,7 @@ fun FinanceReportsScreen(
                     ReportActionCard(
                         title = stringResource(id = R.string.report_subscriptions_debts),
                         subtitle = stringResource(id = R.string.report_subscriptions_debts_sub),
-                        icon = Icons.Default.Assignment,
+                        icon = Icons.AutoMirrored.Filled.Assignment,
                         iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         badgeText = "PDF",
@@ -279,7 +279,7 @@ fun FinanceReportsScreen(
                     ReportActionCard(
                         title = stringResource(id = R.string.report_detailed_debts),
                         subtitle = replaceCustomWords("قائمة بكل ${terms.scoutSingular} وديونه", terms),
-                        icon = Icons.Default.ReceiptLong,
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
                         iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
                         iconContentColor = MaterialTheme.colorScheme.onErrorContainer,
                         badgeText = "PDF",

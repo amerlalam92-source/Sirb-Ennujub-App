@@ -20,6 +20,7 @@ import com.example.domain.progress.ScoutBadge
 import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutRepository
 import com.example.domain.settings.SettingsRepository
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -207,7 +208,7 @@ class EvaluationMatrixViewModel(
         emit(
             EvaluationMatrixUiState(
                 isLoading = false,
-                errorMessage = throwable.localizedMessage ?: "حدث خطأ أثناء تحميل مصفوفة التقييم"
+                errorMessage = UserErrorMapper.toArabic(throwable, "حدث خطأ أثناء تحميل مصفوفة التقييم")
             )
         )
     }.stateIn(

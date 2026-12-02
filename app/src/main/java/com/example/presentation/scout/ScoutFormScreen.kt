@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Cake
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Save
@@ -657,7 +657,7 @@ fun ScoutFormScreen(
                             label = { Text(stringResource(id = R.string.notes_label)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Notes,
+                                    imageVector = Icons.AutoMirrored.Filled.Notes,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -680,7 +680,8 @@ fun ScoutFormScreen(
 
     // منتقي تاريخ الميلاد (BirthDate Picker Dialog)
     if (showBirthDatePicker) {
-        val initialMillis = if (formState.birthDate > 0) formState.birthDate else System.currentTimeMillis()
+        val sourceMillis = if (formState.birthDate > 0) formState.birthDate else System.currentTimeMillis()
+        val initialMillis = AppTimeZone.toPickerMillis(sourceMillis)
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
 
         AppDatePickerDialog(
@@ -689,7 +690,7 @@ fun ScoutFormScreen(
                 TextButton(
                     onClick = {
                         datePickerState.selectedDateMillis?.let {
-                            viewModel.onFormBirthDateChanged(it)
+                            viewModel.onFormBirthDateChanged(AppTimeZone.fromPickerMillis(it))
                         }
                         showBirthDatePicker = false
                     },

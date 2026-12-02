@@ -64,6 +64,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.settings.CustomTerms
@@ -448,6 +449,7 @@ fun MainLeaderSettingsScreen(
                     // زر إعادة الكلمات الافتراضية
                     OutlinedButton(
                         onClick = { showResetTermsDialog = true },
+                        enabled = !uiState.isSavingTerms,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("reset_default_terms_button"),
@@ -484,17 +486,27 @@ fun MainLeaderSettingsScreen(
                             )
                             viewModel.updateCustomTerms(updated, context)
                         },
+                        enabled = !uiState.isSavingTerms,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("save_custom_terms_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Save,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        if (uiState.isSavingTerms) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Save,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
                         Text(stringResource(id = R.string.action_save_terms))
                     }
                 }
@@ -594,8 +606,13 @@ fun MainLeaderSettingsScreen(
     }
 
     if (showResetTermsDialog) {
+        val isSavingTerms = uiState.isSavingTerms
         AppAlertDialog(
-            onDismissRequest = { showResetTermsDialog = false },
+            onDismissRequest = { if (!isSavingTerms) showResetTermsDialog = false },
+            properties = DialogProperties(
+                dismissOnBackPress = !isSavingTerms,
+                dismissOnClickOutside = !isSavingTerms
+            ),
             title = {
                 Text(
                     text = stringResource(id = R.string.action_reset_default_terms),
@@ -611,21 +628,32 @@ fun MainLeaderSettingsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showResetTermsDialog = false
-                        viewModel.resetToDefault(context)
+                        viewModel.resetToDefault(context) {
+                            showResetTermsDialog = false
+                        }
                     },
+                    enabled = !isSavingTerms,
                     modifier = Modifier.testTag("confirm_reset_default_terms_button")
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.confirm_action),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (isSavingTerms) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(id = R.string.confirm_action),
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showResetTermsDialog = false },
+                    enabled = !isSavingTerms,
                     modifier = Modifier.testTag("cancel_reset_default_terms_button")
                 ) {
                     Text(stringResource(id = R.string.cancel_action))

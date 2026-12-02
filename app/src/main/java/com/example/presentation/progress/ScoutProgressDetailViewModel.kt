@@ -10,6 +10,7 @@ import com.example.domain.progress.usecases.ObserveBadgeProgressForScoutUseCase
 import com.example.domain.progress.usecases.RevokeBadgeUseCase
 import com.example.domain.progress.usecases.SetRequirementCompletedUseCase
 import com.example.domain.scout.ScoutRepository
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +53,7 @@ class ScoutProgressDetailViewModel(
             )
         }
     }.catch { error ->
-        emit(ScoutProgressDetailUiState.Error(error.localizedMessage ?: "حدث خطأ غير متوقع"))
+        emit(ScoutProgressDetailUiState.Error(UserErrorMapper.toArabic(error, "حدث خطأ غير متوقع")))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -85,7 +86,7 @@ class ScoutProgressDetailViewModel(
             ).onSuccess {
                 onSuccess?.invoke(newCompleted)
             }.onFailure { error ->
-                _message.value = "تعذر تحديث المتطلب: ${error.localizedMessage ?: "خطأ في الشبكة"}"
+                _message.value = UserErrorMapper.toArabic(error, "تعذر تحديث المتطلب")
             }
         }
     }
@@ -107,7 +108,7 @@ class ScoutProgressDetailViewModel(
             ).onSuccess {
                 onSuccess?.invoke()
             }.onFailure { error ->
-                _message.value = "تعذر منح الشارة: ${error.localizedMessage ?: "خطأ في الشبكة"}"
+                _message.value = UserErrorMapper.toArabic(error, "تعذر منح الشارة")
             }
         }
     }
@@ -127,7 +128,7 @@ class ScoutProgressDetailViewModel(
             ).onSuccess {
                 onSuccess?.invoke()
             }.onFailure { error ->
-                _message.value = "تعذر سحب الشارة: ${error.localizedMessage ?: "خطأ في الشبكة"}"
+                _message.value = UserErrorMapper.toArabic(error, "تعذر سحب الشارة")
             }
         }
     }

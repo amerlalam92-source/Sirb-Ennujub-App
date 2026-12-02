@@ -19,19 +19,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -174,7 +174,7 @@ fun AppDrawerContent(
 
         NavigationDrawerItem(
             label = { Text(replaceCustomWords(stringResource(id = R.string.training_meetings_register_title), terms)) },
-            icon = { Icon(Icons.Default.EventNote, contentDescription = null) },
+            icon = { Icon(Icons.AutoMirrored.Filled.EventNote, contentDescription = null) },
             selected = currentRoute == Routes.TRAINING_MEETINGS_REGISTER,
             onClick = { onNavigate(Routes.TRAINING_MEETINGS_REGISTER) },
             modifier = Modifier.testTag("drawer_item_training_meetings_register"),
@@ -213,7 +213,7 @@ fun AppDrawerContent(
 
         NavigationDrawerItem(
             label = { Text(replaceCustomWords(stringResource(id = R.string.drawer_quran_tracking), terms)) },
-            icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+            icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
             selected = currentRoute == Routes.QURAN_TRACKING,
             onClick = { onNavigate(Routes.QURAN_TRACKING) },
             modifier = Modifier.testTag("drawer_item_quran_tracking"),
@@ -321,7 +321,7 @@ fun AppDrawerContent(
 
         NavigationDrawerItem(
             label = { Text(replaceCustomWords(stringResource(id = R.string.drawer_logout), terms)) },
-            icon = { Icon(Icons.Default.Logout, contentDescription = null) },
+            icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
             selected = false,
             onClick = onLogout,
             modifier = Modifier.testTag("drawer_item_logout"),

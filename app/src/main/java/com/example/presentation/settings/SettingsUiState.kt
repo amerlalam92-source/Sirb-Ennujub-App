@@ -32,6 +32,7 @@ data class SettingsUiState(
     val isSavingCriteria: Boolean = false,
     val isAddCriteriaDialogOpen: Boolean = false,
     val pendingDeleteCriteria: EvaluationCriteria? = null,
+    val isDeletingCriteria: Boolean = false,
 
     // إعدادات المالية والاشتراكات (Finance settings)
     val presentAmount: String = "20",
@@ -57,6 +58,7 @@ data class SettingsUiState(
     val financeMaintenanceReport: FinanceMaintenanceReport? = null,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
+    val isSavingTerms: Boolean = false,
 
     // تذكيرات الأنشطة القادمة
     val remindersEnabled: Boolean = false,

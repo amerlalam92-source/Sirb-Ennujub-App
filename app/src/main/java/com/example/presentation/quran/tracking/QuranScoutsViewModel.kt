@@ -12,12 +12,14 @@ import com.example.domain.quran.usecases.ObserveAllEnrollmentsUseCase
 import com.example.domain.quran.usecases.SaveEnrollmentUseCase
 import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutRepository
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.text.Collator
 import java.util.Locale
 
@@ -34,6 +36,9 @@ class QuranScoutsViewModel(
 
     private val selectedFilterFlow = MutableStateFlow(QuranScoutsFilter.ALL)
     private val userMessageFlow = MutableStateFlow<String?>(null)
+    private val isSavingFlow = MutableStateFlow(false)
+    private val isDeletingFlow = MutableStateFlow(false)
+    private val actionGuard = InFlightGuard()
 
     private val arabicCollator = Collator.getInstance(Locale("ar")).apply {
         strength = Collator.PRIMARY
@@ -44,8 +49,9 @@ class QuranScoutsViewModel(
         observeAllEnrollmentsUseCase(),
         observeActiveQuranSchoolsUseCase(),
         selectedFilterFlow,
-        userMessageFlow
-    ) { scouts, enrollments, schools, filter, message ->
+        combine(userMessageFlow, isSavingFlow, isDeletingFlow, ::Triple)
+    ) { scouts, enrollments, schools, filter, uiMeta ->
+        val (message, saving, deleting) = uiMeta
         val enrollmentMap = enrollments.associateBy { it.scoutId }
         val activeScouts = scouts.filter { it.isActive }
 
@@ -83,7 +89,9 @@ class QuranScoutsViewModel(
             selectedFilter = filter,
             enrolledCount = enrolledCount,
             totalScoutsCount = allItems.size,
-            userMessage = message
+            userMessage = message,
+            isSaving = saving,
+            isDeleting = deleting
         )
     }.stateIn(
         scope = viewModelScope,
@@ -112,26 +120,34 @@ class QuranScoutsViewModel(
         generalNotes: String?,
         onSuccess: () -> Unit
     ) {
-        viewModelScope.launch {
-            val enrollment = ScoutQuranEnrollment(
-                scoutId = scoutId,
-                schoolId = school.id,
-                schoolName = school.name,
-                teacherName = school.teacherName,
-                teacherPhone = school.teacherPhone,
-                currentMemorizedParts = currentMemorizedParts,
-                memorizationNote = memorizationNote?.trim()?.takeIf { it.isNotBlank() },
-                studyDays = studyDays,
-                studyPeriods = studyPeriods,
-                generalNotes = generalNotes?.trim()?.takeIf { it.isNotBlank() }
-            )
+        viewModelScope.launchGuarded(actionGuard, "save_enrollment_$scoutId") {
+            isSavingFlow.value = true
+            try {
+                val enrollment = ScoutQuranEnrollment(
+                    scoutId = scoutId,
+                    schoolId = school.id,
+                    schoolName = school.name,
+                    teacherName = school.teacherName,
+                    teacherPhone = school.teacherPhone,
+                    currentMemorizedParts = currentMemorizedParts,
+                    memorizationNote = memorizationNote?.trim()?.takeIf { it.isNotBlank() },
+                    studyDays = studyDays,
+                    studyPeriods = studyPeriods,
+                    generalNotes = generalNotes?.trim()?.takeIf { it.isNotBlank() }
+                )
 
-            val result = saveEnrollmentUseCase(enrollment)
-            if (result.isSuccess) {
-                userMessageFlow.value = "تم حفظ بيانات تسجيل الشبل بنجاح"
-                onSuccess()
-            } else {
-                userMessageFlow.value = "حدث خطأ أثناء حفظ التسجيل: ${result.exceptionOrNull()?.message}"
+                val result = saveEnrollmentUseCase(enrollment)
+                if (result.isSuccess) {
+                    userMessageFlow.value = "تم حفظ بيانات تسجيل الشبل بنجاح"
+                    onSuccess()
+                } else {
+                    userMessageFlow.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "حدث خطأ أثناء حفظ التسجيل، يرجى المحاولة لاحقاً"
+                    )
+                }
+            } finally {
+                isSavingFlow.value = false
             }
         }
     }
@@ -139,14 +155,23 @@ class QuranScoutsViewModel(
     /**
      * إلغاء تسجيل الشبل في المدرسة القرآنية
      */
-    fun deleteEnrollment(scoutId: String, onSuccess: () -> Unit = {}) {
-        viewModelScope.launch {
-            val result = deleteEnrollmentUseCase(scoutId)
-            if (result.isSuccess) {
-                userMessageFlow.value = "تم إلغاء تسجيل الشبل"
-                onSuccess()
-            } else {
-                userMessageFlow.value = "تعذر إلغاء التسجيل: ${result.exceptionOrNull()?.message}"
+    fun deleteEnrollment(scoutId: String, onSuccess: () -> Unit = {}, onFinished: () -> Unit = {}) {
+        viewModelScope.launchGuarded(actionGuard, "delete_enrollment_$scoutId") {
+            isDeletingFlow.value = true
+            try {
+                val result = deleteEnrollmentUseCase(scoutId)
+                if (result.isSuccess) {
+                    userMessageFlow.value = "تم إلغاء تسجيل الشبل"
+                    onSuccess()
+                } else {
+                    userMessageFlow.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر إلغاء التسجيل، يرجى المحاولة لاحقاً"
+                    )
+                }
+            } finally {
+                isDeletingFlow.value = false
+                onFinished()
             }
         }
     }

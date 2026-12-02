@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.activity.Activity
 import com.example.presentation.activity.ActivityFormatters
+import com.example.presentation.common.UserErrorMapper
 import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.LocalAppTerms
 import com.example.presentation.reports.PdfExporter
@@ -258,7 +259,7 @@ fun ActivityFinancialReportsScreen(
                                                 onFailure = { error ->
                                                     Toast.makeText(
                                                         context,
-                                                        error.localizedMessage ?: "حدث خطأ أثناء تصدير التقرير المالي",
+                                                        UserErrorMapper.toArabic(error, "حدث خطأ أثناء تصدير التقرير المالي"),
                                                         Toast.LENGTH_LONG
                                                     ).show()
                                                 }

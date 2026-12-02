@@ -13,7 +13,9 @@ sealed interface ProgressCatalogUiState {
         val hobbyBadges: List<com.example.domain.hobby.HobbyBadge> = emptyList(),
         val activeCount: Int = 0,
         val totalCount: Int = 0,
-        val userMessage: String? = null
+        val userMessage: String? = null,
+        val isSaving: Boolean = false,
+        val isDeleting: Boolean = false
     ) : ProgressCatalogUiState
 
     data class Error(val message: String) : ProgressCatalogUiState

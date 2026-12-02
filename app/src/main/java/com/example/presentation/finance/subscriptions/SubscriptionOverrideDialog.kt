@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.presentation.common.AppAlertDialog
 
@@ -54,7 +55,11 @@ fun SubscriptionOverrideDialog(
     modifier: Modifier = Modifier
 ) {
     AppAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving
+        ),
         modifier = modifier.testTag("subscription_override_dialog"),
         title = {
             Text(

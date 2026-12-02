@@ -14,6 +14,7 @@ import com.example.domain.finance.FinanceTransaction
 import com.example.domain.finance.ScoutDebt
 import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutRepository
+import com.example.presentation.common.UserErrorMapper
 import com.example.presentation.reports.PdfExporter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -196,7 +197,11 @@ class FinanceReportsViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isExporting = false) }
-                _events.emit(FinanceReportsEvent.ShowMessage("حدث خطأ أثناء تصدير كشف الحساب: ${e.localizedMessage ?: "خطأ غير متوقع"}"))
+                _events.emit(
+                    FinanceReportsEvent.ShowMessage(
+                        UserErrorMapper.toArabic(e, "حدث خطأ أثناء تصدير كشف الحساب")
+                    )
+                )
             }
         }
     }
@@ -218,7 +223,11 @@ class FinanceReportsViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isExporting = false) }
-                _events.emit(FinanceReportsEvent.ShowMessage("حدث خطأ أثناء تصدير تقرير المصاريف: ${e.localizedMessage ?: "خطأ غير متوقع"}"))
+                _events.emit(
+                    FinanceReportsEvent.ShowMessage(
+                        UserErrorMapper.toArabic(e, "حدث خطأ أثناء تصدير تقرير المصاريف")
+                    )
+                )
             }
         }
     }
@@ -269,7 +278,11 @@ class FinanceReportsViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isExporting = false) }
-                _events.emit(FinanceReportsEvent.ShowMessage("حدث خطأ أثناء تصدير تقرير الاشتراكات: ${e.localizedMessage ?: "خطأ غير متوقع"}"))
+                _events.emit(
+                    FinanceReportsEvent.ShowMessage(
+                        UserErrorMapper.toArabic(e, "حدث خطأ أثناء تصدير تقرير الاشتراكات")
+                    )
+                )
             }
         }
     }
@@ -291,7 +304,11 @@ class FinanceReportsViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isExporting = false) }
-                _events.emit(FinanceReportsEvent.ShowMessage("حدث خطأ أثناء تصدير تقرير الديون: ${e.localizedMessage ?: "خطأ غير متوقع"}"))
+                _events.emit(
+                    FinanceReportsEvent.ShowMessage(
+                        UserErrorMapper.toArabic(e, "حدث خطأ أثناء تصدير تقرير الديون")
+                    )
+                )
             }
         }
     }
@@ -322,7 +339,11 @@ class FinanceReportsViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isExporting = false) }
-                _events.emit(FinanceReportsEvent.ShowMessage("حدث خطأ أثناء تصدير التقرير السنوي: ${e.localizedMessage ?: "خطأ غير متوقع"}"))
+                _events.emit(
+                    FinanceReportsEvent.ShowMessage(
+                        UserErrorMapper.toArabic(e, "حدث خطأ أثناء تصدير التقرير السنوي")
+                    )
+                )
             }
         }
     }
@@ -346,7 +367,14 @@ class FinanceReportsViewModel(
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isExporting = false) }
-                _events.emit(FinanceReportsEvent.ShowMessage("حدث خطأ أثناء تصدير كشف حساب ${currentTerms.scoutSingularDefinite}: ${e.localizedMessage ?: "خطأ غير متوقع"}"))
+                _events.emit(
+                    FinanceReportsEvent.ShowMessage(
+                        UserErrorMapper.toArabic(
+                            e,
+                            "حدث خطأ أثناء تصدير كشف حساب ${currentTerms.scoutSingularDefinite}"
+                        )
+                    )
+                )
             }
         }
     }
@@ -438,7 +466,9 @@ class FinanceReportsViewModel(
                     )
                 }
                 _events.emit(
-                    FinanceReportsEvent.ShowMessage("حدث خطأ أثناء تصدير كشوفات الحساب: ${e.localizedMessage ?: "خطأ غير متوقع"}")
+                    FinanceReportsEvent.ShowMessage(
+                        UserErrorMapper.toArabic(e, "حدث خطأ أثناء تصدير كشوفات الحساب")
+                    )
                 )
             }
         }

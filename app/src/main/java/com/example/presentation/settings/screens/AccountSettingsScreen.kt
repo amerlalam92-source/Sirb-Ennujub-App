@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.settings.replaceCustomWords
@@ -232,6 +233,7 @@ fun AccountSettingsScreen(
 
                     OutlinedButton(
                         onClick = { viewModel.onDeleteAccountClicked() },
+                        enabled = !uiState.isLoading && !uiState.isDeletingAccount,
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
                         ),
@@ -260,8 +262,13 @@ fun AccountSettingsScreen(
 
         // 1) حوار حذف الحساب (Normal Leader)
         if (uiState.showDeleteAccountDialog) {
+            val isDeleting = uiState.isDeletingAccount
             AppAlertDialog(
-                onDismissRequest = { viewModel.onDismissDeleteAccountDialog() },
+                onDismissRequest = { if (!isDeleting) viewModel.onDismissDeleteAccountDialog() },
+                properties = DialogProperties(
+                    dismissOnBackPress = !isDeleting,
+                    dismissOnClickOutside = !isDeleting
+                ),
                 title = {
                     Text(
                         text = stringResource(id = R.string.delete_account_title),
@@ -278,6 +285,7 @@ fun AccountSettingsScreen(
                 confirmButton = {
                     TextButton(
                         onClick = { viewModel.onConfirmDelete(null) },
+                        enabled = !isDeleting,
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("confirm_delete_account_button")
                     ) {
@@ -290,6 +298,7 @@ fun AccountSettingsScreen(
                 dismissButton = {
                     TextButton(
                         onClick = { viewModel.onDismissDeleteAccountDialog() },
+                        enabled = !isDeleting,
                         modifier = Modifier.testTag("cancel_delete_account_button")
                     ) {
                         Text(stringResource(id = R.string.action_cancel))
@@ -300,13 +309,18 @@ fun AccountSettingsScreen(
 
         // 2) حوار نقل الرئاسة لحذف الحساب (Main Leader)
         if (uiState.showTransferLeadershipDialog) {
+            val isDeleting = uiState.isDeletingAccount
             var transferDropdownExpanded by remember { mutableStateOf(false) }
             var selectedLeader by remember(uiState.availableLeadersForTransfer) {
                 mutableStateOf(uiState.availableLeadersForTransfer.firstOrNull())
             }
 
             AppAlertDialog(
-                onDismissRequest = { viewModel.onDismissTransferLeadershipDialog() },
+                onDismissRequest = { if (!isDeleting) viewModel.onDismissTransferLeadershipDialog() },
+                properties = DialogProperties(
+                    dismissOnBackPress = !isDeleting,
+                    dismissOnClickOutside = !isDeleting
+                ),
                 title = {
                     Text(
                         text = "نقل الرئاسة لحذف الحساب",
@@ -382,7 +396,7 @@ fun AccountSettingsScreen(
                         onClick = {
                             selectedLeader?.uid?.let { viewModel.onConfirmDelete(it) }
                         },
-                        enabled = selectedLeader != null,
+                        enabled = selectedLeader != null && !isDeleting,
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("confirm_transfer_delete_button")
                     ) {
@@ -395,6 +409,7 @@ fun AccountSettingsScreen(
                 dismissButton = {
                     TextButton(
                         onClick = { viewModel.onDismissTransferLeadershipDialog() },
+                        enabled = !isDeleting,
                         modifier = Modifier.testTag("cancel_transfer_dialog_button")
                     ) {
                         Text(stringResource(id = R.string.action_cancel))
@@ -405,7 +420,13 @@ fun AccountSettingsScreen(
 
         // 3) مؤشر جارٍ حذف الحساب
         if (uiState.isDeletingAccount) {
-            Dialog(onDismissRequest = {}) {
+            Dialog(
+                onDismissRequest = {},
+                properties = DialogProperties(
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false
+                )
+            ) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,

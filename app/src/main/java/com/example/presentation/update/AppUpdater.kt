@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.example.BuildConfig
 import com.example.R
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -187,20 +188,68 @@ object AppUpdater {
     ) {
         val persisted = readPersistedDownloadState(appContext) ?: return
         val downloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-        if (downloadsDir == null) {
+        val apkFile = File(persisted.apkPath)
+        val isInsideInternalUpdates = ApkStaging.isInsideInternalUpdatesDir(apkFile, appContext.filesDir)
+        val isInsideDownloadsDir = if (downloadsDir != null) {
+            try {
+                apkFile.canonicalPath.startsWith(downloadsDir.canonicalPath + File.separator)
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            false
+        }
+        val cleanExpected = persisted.expectedSha256.trim()
+        if ((!isInsideInternalUpdates && !isInsideDownloadsDir) || cleanExpected.isBlank()) {
             clearPersistedDownloadState(appContext)
             return
         }
 
-        val apkFile = File(persisted.apkPath)
-        val isInsideDownloadsDir = try {
-            apkFile.canonicalPath.startsWith(downloadsDir.canonicalPath + File.separator)
-        } catch (_: Exception) {
-            false
-        }
-        val cleanExpected = persisted.expectedSha256.trim()
-        if (!isInsideDownloadsDir || cleanExpected.isBlank()) {
-            clearPersistedDownloadState(appContext)
+        if (isInsideInternalUpdates) {
+            if (!apkFile.exists()) {
+                clearPersistedDownloadState(appContext)
+                return
+            }
+            synchronized(stateLock) {
+                if (recoveryJob?.isActive == true) {
+                    return
+                }
+                recoveryJob = ioScope.launch {
+                    try {
+                        val actualSha = computeSha256(apkFile)
+                        val isHashValid = actualSha != null && actualSha.equals(cleanExpected, ignoreCase = true)
+                        if (!isHashValid) {
+                            Log.e(
+                                TAG,
+                                "Staged OTA APK SHA-256 verification failed. Expected=$cleanExpected, Actual=${actualSha ?: "<error>"}"
+                            )
+                            clearPersistedDownloadState(appContext)
+                            apkFile.delete()
+                            withContext(Dispatchers.Main) {
+                                val hashMsg = appContext.getString(R.string.update_hash_verification_failed)
+                                Toast.makeText(appContext, hashMsg, Toast.LENGTH_LONG).show()
+                            }
+                        } else if (!isValidApkArchive(appContext, apkFile)) {
+                            clearPersistedDownloadState(appContext)
+                            apkFile.delete()
+                        } else {
+                            withContext(Dispatchers.Main) {
+                                if (isAppInForeground) {
+                                    installApk(appContext, apkFile)
+                                } else {
+                                    synchronized(stateLock) {
+                                        pendingInstallApkFile = apkFile
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error during staged OTA recovery", e)
+                    }
+                }
+            }
             return
         }
 
@@ -216,36 +265,45 @@ object AppUpdater {
                     }
                     recoveryJob = ioScope.launch {
                         try {
-                            if (!isValidApkArchive(appContext, apkFile)) {
+                            val stageResult = ApkStaging.stageFromExternal(
+                                externalSourceFile = apkFile,
+                                internalFilesDir = appContext.filesDir
+                            )
+                            val staged = stageResult.getOrNull()
+                            if (staged == null) {
+                                Log.e(TAG, "Failed to stage recovered APK", stageResult.exceptionOrNull())
                                 clearPersistedDownloadState(appContext)
-                                if (apkFile.exists()) {
-                                    apkFile.delete()
-                                }
                                 return@launch
                             }
 
-                            val actualSha = computeSha256(apkFile)
-                            val isValid = actualSha != null && actualSha.equals(cleanExpected, ignoreCase = true)
-                            if (!isValid) {
+                            val isValidHash = staged.sha256.equals(cleanExpected, ignoreCase = true)
+                            if (!isValidHash) {
                                 Log.e(
                                     TAG,
-                                    "Recovered APK SHA-256 verification failed. Expected=$cleanExpected, Actual=${actualSha ?: "<error>"}"
+                                    "Recovered APK SHA-256 verification failed. Expected=$cleanExpected, Actual=${staged.sha256}"
                                 )
                                 clearPersistedDownloadState(appContext)
-                                if (apkFile.exists()) {
-                                    apkFile.delete()
-                                }
+                                staged.file.delete()
                                 withContext(Dispatchers.Main) {
                                     val hashMsg = appContext.getString(R.string.update_hash_verification_failed)
                                     Toast.makeText(appContext, hashMsg, Toast.LENGTH_LONG).show()
                                 }
+                            } else if (!isValidApkArchive(appContext, staged.file)) {
+                                clearPersistedDownloadState(appContext)
+                                staged.file.delete()
                             } else {
+                                persistDownloadState(
+                                    context = appContext,
+                                    downloadId = persisted.downloadId,
+                                    apkPath = staged.file.absolutePath,
+                                    expectedSha256 = cleanExpected
+                                )
                                 withContext(Dispatchers.Main) {
                                     if (isAppInForeground) {
-                                        installApk(appContext, apkFile)
+                                        installApk(appContext, staged.file)
                                     } else {
                                         synchronized(stateLock) {
-                                            pendingInstallApkFile = apkFile
+                                            pendingInstallApkFile = staged.file
                                         }
                                     }
                                 }
@@ -390,7 +448,12 @@ object AppUpdater {
             )
         } catch (e: Exception) {
             Log.e(TAG, "Error initiating download for $trimmedUrl", e)
-            onDownloadFailed(e.localizedMessage ?: appContext.getString(R.string.update_download_failed))
+            onDownloadFailed(
+                UserErrorMapper.toArabic(
+                    e,
+                    appContext.getString(R.string.update_download_failed)
+                )
+            )
         }
     }
 
@@ -534,21 +597,8 @@ object AppUpdater {
                 ioScope.launch {
                     try {
                         val cleanExpected = expectedSha256.trim()
-                        val actualSha = if (cleanExpected.isNotBlank() && apkFile.exists()) {
-                            computeSha256(apkFile)
-                        } else {
-                            null
-                        }
-
-                        val isValid = cleanExpected.isNotBlank() &&
-                            actualSha != null &&
-                            actualSha.equals(cleanExpected, ignoreCase = true)
-
-                        if (!isValid) {
-                            Log.e(
-                                TAG,
-                                "APK SHA-256 verification failed. Expected=${cleanExpected.ifBlank { "<blank>" }}, Actual=${actualSha ?: "<error>"}"
-                            )
+                        if (cleanExpected.isBlank()) {
+                            Log.e(TAG, "APK SHA-256 verification failed: expected hash is blank")
                             clearPersistedDownloadState(appContext)
                             if (apkFile.exists()) {
                                 apkFile.delete()
@@ -558,25 +608,61 @@ object AppUpdater {
                                 Toast.makeText(appContext, hashMsg, Toast.LENGTH_LONG).show()
                                 notifyFailedCallback(hashMsg)
                             }
-                        } else if (!isValidApkArchive(appContext, apkFile)) {
+                            return@launch
+                        }
+
+                        val stageResult = ApkStaging.stageFromExternal(
+                            externalSourceFile = apkFile,
+                            internalFilesDir = appContext.filesDir
+                        )
+                        val staged = stageResult.getOrNull()
+                        if (staged == null) {
+                            Log.e(TAG, "Failed to stage downloaded APK", stageResult.exceptionOrNull())
                             clearPersistedDownloadState(appContext)
-                            if (apkFile.exists()) {
-                                apkFile.delete()
+                            withContext(Dispatchers.Main) {
+                                val failMsg = appContext.getString(R.string.update_download_failed)
+                                Toast.makeText(appContext, failMsg, Toast.LENGTH_LONG).show()
+                                notifyFailedCallback(failMsg)
                             }
+                            return@launch
+                        }
+
+                        val isHashValid = staged.sha256.equals(cleanExpected, ignoreCase = true)
+                        if (!isHashValid) {
+                            Log.e(
+                                TAG,
+                                "APK SHA-256 verification failed. Expected=$cleanExpected, Actual=${staged.sha256}"
+                            )
+                            clearPersistedDownloadState(appContext)
+                            staged.file.delete()
+                            withContext(Dispatchers.Main) {
+                                val hashMsg = appContext.getString(R.string.update_hash_verification_failed)
+                                Toast.makeText(appContext, hashMsg, Toast.LENGTH_LONG).show()
+                                notifyFailedCallback(hashMsg)
+                            }
+                        } else if (!isValidApkArchive(appContext, staged.file)) {
+                            clearPersistedDownloadState(appContext)
+                            staged.file.delete()
                             withContext(Dispatchers.Main) {
                                 val failMsg = appContext.getString(R.string.update_download_failed)
                                 Toast.makeText(appContext, failMsg, Toast.LENGTH_LONG).show()
                                 notifyFailedCallback(failMsg)
                             }
                         } else {
+                            persistDownloadState(
+                                context = appContext,
+                                downloadId = downloadId,
+                                apkPath = staged.file.absolutePath,
+                                expectedSha256 = cleanExpected
+                            )
                             withContext(Dispatchers.Main) {
                                 Toast.makeText(appContext, R.string.update_download_success, Toast.LENGTH_SHORT).show()
                                 notifySuccessCallback()
                                 if (isAppInForeground) {
-                                    installApk(appContext, apkFile)
+                                    installApk(appContext, staged.file)
                                 } else {
                                     synchronized(stateLock) {
-                                        pendingInstallApkFile = apkFile
+                                        pendingInstallApkFile = staged.file
                                     }
                                 }
                             }
@@ -640,7 +726,10 @@ object AppUpdater {
     }
 
     private fun isValidApkArchive(appContext: Context, apkFile: File): Boolean {
-        val archiveInfo = getApkArchiveInfo(appContext, apkFile) ?: return true
+        val archiveInfo = getApkArchiveInfo(appContext, apkFile) ?: run {
+            Log.w(TAG, "Rejecting OTA APK: package archive info is null")
+            return false
+        }
         val apkVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
         return if (archiveInfo.packageName != appContext.packageName ||
             apkVersionCode <= BuildConfig.VERSION_CODE.toLong()
@@ -739,6 +828,11 @@ object AppUpdater {
             clearPersistedDownloadState(appContext)
             return
         }
+        if (!ApkStaging.isInsideInternalUpdatesDir(apkFile, appContext.filesDir)) {
+            Log.e(TAG, "Refusing to install APK outside internal updates dir: ${apkFile.absolutePath}")
+            clearPersistedDownloadState(appContext)
+            return
+        }
 
         try {
             // التحقق من إذن تثبيت التطبيقات غير المعروفة لنظام Android 8.0 فما فوق
@@ -780,7 +874,11 @@ object AppUpdater {
                 pendingInstallApkFile = null
             }
             clearPersistedDownloadState(appContext)
-            Toast.makeText(appContext, "فشل فتح مثبت الحزم: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                appContext,
+                UserErrorMapper.toArabic(e, "تعذر فتح مثبت الحزم، يرجى المحاولة مجدداً"),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -805,11 +903,21 @@ object AppUpdater {
         }
         unregisterReceiver(context)
         if (downloadManagerToRemove != null) {
-            clearPersistedDownloadState(context)
+            val appContext = context.applicationContext
+            clearPersistedDownloadState(appContext)
             if (previousId != -1L) {
                 try {
                     downloadManagerToRemove.remove(previousId)
                 } catch (_: Exception) {
+                }
+            }
+            File(appContext.filesDir, ApkStaging.UPDATES_DIR_NAME).listFiles()?.forEach { file ->
+                file.delete()
+            }
+            appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { downloadsDir ->
+                val externalApk = File(downloadsDir, APK_FILE_NAME)
+                if (externalApk.exists()) {
+                    externalApk.delete()
                 }
             }
         }

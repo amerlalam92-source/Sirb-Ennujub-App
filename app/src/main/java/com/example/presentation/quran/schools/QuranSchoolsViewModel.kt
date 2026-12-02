@@ -11,13 +11,15 @@ import com.example.domain.quran.usecases.ObserveAllEnrollmentsUseCase
 import com.example.domain.quran.usecases.ObserveAllQuranSchoolsUseCase
 import com.example.domain.quran.usecases.UnarchiveQuranSchoolUseCase
 import com.example.domain.quran.usecases.UpdateQuranSchoolUseCase
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.text.Collator
 import java.util.Locale
 
@@ -37,6 +39,10 @@ class QuranSchoolsViewModel(
     private val _userMessage = MutableStateFlow<String?>(null)
     val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
 
+    private val _isSaving = MutableStateFlow(false)
+    private val _isDeleting = MutableStateFlow(false)
+    private val actionGuard = InFlightGuard()
+
     private val collator: Collator = Collator.getInstance(Locale("ar")).apply {
         strength = Collator.PRIMARY
     }
@@ -44,8 +50,10 @@ class QuranSchoolsViewModel(
     val uiState: StateFlow<QuranSchoolsUiState> = combine(
         observeAllSchoolsUseCase(),
         observeAllEnrollmentsUseCase(),
-        _userMessage
-    ) { schools, enrollments, msg ->
+        _userMessage,
+        _isSaving,
+        _isDeleting
+    ) { schools, enrollments, msg, saving, deleting ->
         val items = schools.map { school ->
             val count = enrollments.count { it.schoolId == school.id }
             QuranSchoolItem(school = school, enrolledScoutsCount = count)
@@ -58,7 +66,9 @@ class QuranSchoolsViewModel(
         QuranSchoolsUiState.Success(
             schools = items,
             activeCount = activeCount,
-            userMessage = msg
+            userMessage = msg,
+            isSaving = saving,
+            isDeleting = deleting
         )
     }.stateIn(
         scope = viewModelScope,
@@ -78,20 +88,28 @@ class QuranSchoolsViewModel(
         notes: String?,
         onDone: () -> Unit
     ) {
-        viewModelScope.launch {
-            val newSchool = QuranSchool(
-                name = name.trim(),
-                teacherName = teacherName.trim(),
-                teacherPhone = teacherPhone.trim(),
-                address = address?.trim()?.ifBlank { null },
-                notes = notes?.trim()?.ifBlank { null }
-            )
-            val result = addQuranSchoolUseCase(newSchool)
-            if (result.isSuccess) {
-                _userMessage.value = "تمت إضافة المدرسة القرآنية بنجاح"
-                onDone()
-            } else {
-                _userMessage.value = "تعذر إضافة المدرسة: ${result.exceptionOrNull()?.message}"
+        viewModelScope.launchGuarded(actionGuard, "save_quran_school") {
+            _isSaving.value = true
+            try {
+                val newSchool = QuranSchool(
+                    name = name.trim(),
+                    teacherName = teacherName.trim(),
+                    teacherPhone = teacherPhone.trim(),
+                    address = address?.trim()?.ifBlank { null },
+                    notes = notes?.trim()?.ifBlank { null }
+                )
+                val result = addQuranSchoolUseCase(newSchool)
+                if (result.isSuccess) {
+                    _userMessage.value = "تمت إضافة المدرسة القرآنية بنجاح"
+                    onDone()
+                } else {
+                    _userMessage.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر إضافة المدرسة، يرجى المحاولة لاحقاً"
+                    )
+                }
+            } finally {
+                _isSaving.value = false
             }
         }
     }
@@ -100,54 +118,78 @@ class QuranSchoolsViewModel(
         school: QuranSchool,
         onDone: () -> Unit
     ) {
-        viewModelScope.launch {
-            val result = updateQuranSchoolUseCase(school)
-            if (result.isSuccess) {
-                _userMessage.value = "تم تعديل بيانات المدرسة بنجاح"
-                onDone()
-            } else {
-                _userMessage.value = "تعذر تعديل المدرسة: ${result.exceptionOrNull()?.message}"
+        viewModelScope.launchGuarded(actionGuard, "save_quran_school") {
+            _isSaving.value = true
+            try {
+                val result = updateQuranSchoolUseCase(school)
+                if (result.isSuccess) {
+                    _userMessage.value = "تم تعديل بيانات المدرسة بنجاح"
+                    onDone()
+                } else {
+                    _userMessage.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر تعديل المدرسة، يرجى المحاولة لاحقاً"
+                    )
+                }
+            } finally {
+                _isSaving.value = false
             }
         }
     }
 
     fun archiveSchool(id: String) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "archive_school_$id") {
             val result = archiveQuranSchoolUseCase(id)
             if (result.isSuccess) {
                 _userMessage.value = "تمت أرشفة المدرسة"
             } else {
-                _userMessage.value = "تعذر أرشفة المدرسة: ${result.exceptionOrNull()?.message}"
+                _userMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "تعذر أرشفة المدرسة"
+                )
             }
         }
     }
 
     fun unarchiveSchool(id: String) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "archive_school_$id") {
             val result = unarchiveQuranSchoolUseCase(id)
             if (result.isSuccess) {
                 _userMessage.value = "تم إلغاء أرشفة المدرسة"
             } else {
-                _userMessage.value = "تعذر إلغاء الأرشفة: ${result.exceptionOrNull()?.message}"
+                _userMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "تعذر إلغاء الأرشفة"
+                )
             }
         }
     }
 
     fun deleteSchool(
         id: String,
-        onCannotDelete: (String) -> Unit = {}
+        onCannotDelete: (String) -> Unit = {},
+        onFinished: () -> Unit = {}
     ) {
-        viewModelScope.launch {
-            val result = deleteQuranSchoolUseCase(id)
-            if (result.isSuccess) {
-                _userMessage.value = "تم حذف المدرسة القرآنية نهائياً"
-            } else {
-                val error = result.exceptionOrNull()
-                if (error is IllegalStateException) {
-                    onCannotDelete(error.message ?: "لا يمكن حذف المدرسة لأن هناك أشبالاً مسجلين بها.")
+        viewModelScope.launchGuarded(actionGuard, "delete_school_$id") {
+            _isDeleting.value = true
+            try {
+                val result = deleteQuranSchoolUseCase(id)
+                if (result.isSuccess) {
+                    _userMessage.value = "تم حذف المدرسة القرآنية نهائياً"
                 } else {
-                    _userMessage.value = "تعذر حذف المدرسة: ${error?.message}"
+                    val error = result.exceptionOrNull()
+                    if (error is IllegalStateException) {
+                        onCannotDelete(error.message ?: "لا يمكن حذف المدرسة لأن هناك أشبالاً مسجلين بها.")
+                    } else {
+                        _userMessage.value = UserErrorMapper.toArabic(
+                            error,
+                            "تعذر حذف المدرسة، يرجى المحاولة لاحقاً"
+                        )
+                    }
                 }
+            } finally {
+                _isDeleting.value = false
+                onFinished()
             }
         }
     }

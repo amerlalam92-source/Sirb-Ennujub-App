@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import com.example.presentation.common.AppAlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.domain.hobby.HobbyBadge
 import com.example.domain.hobby.HobbyBadgeIcon
@@ -45,6 +47,7 @@ import com.example.domain.hobby.HobbyBadgeIcon
 @Composable
 fun HobbyBadgeFormDialog(
     initialBadge: HobbyBadge? = null,
+    isSaving: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (name: String, description: String, iconKey: String) -> Unit
 ) {
@@ -56,7 +59,11 @@ fun HobbyBadgeFormDialog(
     val isNameValid = name.trim().length >= 2
 
     AppAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving
+        ),
         title = {
             Text(
                 text = if (initialBadge == null) {
@@ -77,6 +84,7 @@ fun HobbyBadgeFormDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(id = R.string.hobby_badge_name_label)) },
                     isError = isSubmitted && !isNameValid,
                     supportingText = {
@@ -95,6 +103,7 @@ fun HobbyBadgeFormDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(id = R.string.hobby_badge_description_label)) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -131,7 +140,7 @@ fun HobbyBadgeFormDialog(
                                 .clip(CircleShape)
                                 .background(bg)
                                 .border(if (isSelected) 2.dp else 1.dp, borderCol, CircleShape)
-                                .clickable { selectedIconKey = iconItem.key }
+                                .clickable(enabled = !isSaving) { selectedIconKey = iconItem.key }
                                 .testTag("hobby_icon_${iconItem.key}"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -154,14 +163,23 @@ fun HobbyBadgeFormDialog(
                         onConfirm(name.trim(), description.trim(), selectedIconKey)
                     }
                 },
+                enabled = !isSaving,
                 modifier = Modifier.testTag("save_hobby_badge_button")
             ) {
-                Text(stringResource(id = R.string.action_save))
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(stringResource(id = R.string.action_save))
+                }
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                enabled = !isSaving,
                 modifier = Modifier.testTag("cancel_hobby_badge_button")
             ) {
                 Text(stringResource(id = R.string.cancel_action))

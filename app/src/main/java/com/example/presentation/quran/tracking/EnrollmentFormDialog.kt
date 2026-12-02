@@ -16,10 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.MenuBook
 import com.example.presentation.common.AppAlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.domain.quran.QuranSchool
 import com.example.domain.quran.ScoutQuranEnrollment
@@ -55,6 +57,7 @@ fun EnrollmentFormDialog(
     scout: Scout,
     existingEnrollment: ScoutQuranEnrollment?,
     availableSchools: List<QuranSchool>,
+    isSaving: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (
         school: QuranSchool,
@@ -121,11 +124,15 @@ fun EnrollmentFormDialog(
     val scrollState = rememberScrollState()
 
     AppAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving
+        ),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.MenuBook,
+                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp)
@@ -169,6 +176,7 @@ fun EnrollmentFormDialog(
                             value = selectedSchool?.name ?: stringResource(R.string.quran_enrollment_school_select_placeholder),
                             onValueChange = {},
                             readOnly = true,
+                            enabled = !isSaving,
                             label = { Text(stringResource(R.string.quran_enrollment_school_label)) },
                             trailingIcon = {
                                 Icon(
@@ -182,12 +190,12 @@ fun EnrollmentFormDialog(
                             } else null,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { schoolDropdownExpanded = true }
+                                .clickable(enabled = !isSaving) { schoolDropdownExpanded = true }
                                 .testTag("school_selector_dropdown_trigger")
                         )
 
                         DropdownMenu(
-                            expanded = schoolDropdownExpanded,
+                            expanded = schoolDropdownExpanded && !isSaving,
                             onDismissRequest = { schoolDropdownExpanded = false }
                         ) {
                             availableSchools.forEach { school ->
@@ -224,6 +232,7 @@ fun EnrollmentFormDialog(
                             partsError = num !in 0..60
                         }
                     },
+                    enabled = !isSaving,
                     label = { Text(stringResource(R.string.quran_enrollment_parts_label)) },
                     isError = partsError,
                     supportingText = if (partsError) {
@@ -240,6 +249,7 @@ fun EnrollmentFormDialog(
                 OutlinedTextField(
                     value = memoNote,
                     onValueChange = { memoNote = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(R.string.quran_enrollment_memo_note_label)) },
                     singleLine = true,
                     modifier = Modifier
@@ -263,7 +273,8 @@ fun EnrollmentFormDialog(
                         }
                         daysError = selectedDays.isEmpty()
                     },
-                    isError = daysError
+                    isError = daysError,
+                    enabled = !isSaving
                 )
 
                 // 5. فترات الدوام
@@ -293,13 +304,15 @@ fun EnrollmentFormDialog(
                     },
                     morningStartTime = morningStartTime,
                     isError = periodsError,
-                    timeFormatError = timeFormatError
+                    timeFormatError = timeFormatError,
+                    enabled = !isSaving
                 )
 
                 // 6. ملاحظات عامة
                 OutlinedTextField(
                     value = generalNotes,
                     onValueChange = { generalNotes = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(R.string.quran_enrollment_general_notes_label)) },
                     minLines = 2,
                     maxLines = 4,
@@ -354,15 +367,24 @@ fun EnrollmentFormDialog(
                         generalNotes
                     )
                 },
-                enabled = availableSchools.isNotEmpty(),
+                enabled = availableSchools.isNotEmpty() && !isSaving,
                 modifier = Modifier.testTag("submit_enrollment_button")
             ) {
-                Text(stringResource(R.string.quran_schools_save))
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text(stringResource(R.string.quran_schools_save))
+                }
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                enabled = !isSaving,
                 modifier = Modifier.testTag("cancel_enrollment_button")
             ) {
                 Text(stringResource(R.string.quran_schools_cancel))

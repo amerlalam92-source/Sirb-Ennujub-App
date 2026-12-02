@@ -36,7 +36,8 @@ fun StudyPeriodsSelector(
     morningStartTime: String,
     modifier: Modifier = Modifier,
     isError: Boolean = false,
-    timeFormatError: Boolean = false
+    timeFormatError: Boolean = false,
+    enabled: Boolean = true
 ) {
     val morningIsSelected = selectedPeriods.any { it.period == StudyPeriod.MORNING }
 
@@ -53,6 +54,7 @@ fun StudyPeriodsSelector(
                 FilterChip(
                     selected = isSelected,
                     onClick = { onPeriodToggled(period) },
+                    enabled = enabled,
                     label = { Text(stringResource(period.labelRes)) },
                     shape = RoundedCornerShape(12.dp),
                     colors = FilterChipDefaults.filterChipColors(
@@ -80,6 +82,7 @@ fun StudyPeriodsSelector(
             OutlinedTextField(
                 value = morningStartTime,
                 onValueChange = onMorningStartTimeChanged,
+                enabled = enabled,
                 label = { Text(stringResource(R.string.quran_enrollment_morning_start_time_label)) },
                 placeholder = { Text("08:30") },
                 isError = timeFormatError,

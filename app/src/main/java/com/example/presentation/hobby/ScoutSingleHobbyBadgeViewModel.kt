@@ -10,6 +10,7 @@ import com.example.domain.hobby.usecases.ObserveHobbyBadgeProgressForScoutUseCas
 import com.example.domain.hobby.usecases.RevokeHobbyBadgeUseCase
 import com.example.domain.hobby.usecases.SetHobbyRequirementCompletedUseCase
 import com.example.domain.scout.ScoutRepository
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -63,7 +64,7 @@ class ScoutSingleHobbyBadgeViewModel(
         ) as ScoutSingleHobbyBadgeUiState
     }.catch { throwable ->
         Log.w("ScoutSingleHobbyVM", "Error observing hobby badge", throwable)
-        emit(ScoutSingleHobbyBadgeUiState.Error(throwable.localizedMessage ?: "حدث خطأ غير متوقع أثناء تحميل الشارة"))
+        emit(ScoutSingleHobbyBadgeUiState.Error(UserErrorMapper.toArabic(throwable, "حدث خطأ غير متوقع أثناء تحميل الشارة")))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -83,7 +84,7 @@ class ScoutSingleHobbyBadgeViewModel(
                 completed = !currentCompleted
             )
             if (result.isFailure) {
-                _message.value = "تعذر تحديث المتطلب: ${result.exceptionOrNull()?.message}"
+                _message.value = UserErrorMapper.toArabic(result.exceptionOrNull(), "تعذر تحديث المتطلب")
             }
         }
     }
@@ -98,7 +99,7 @@ class ScoutSingleHobbyBadgeViewModel(
             if (result.isSuccess) {
                 _message.value = "تم منح الشارة بنجاح"
             } else {
-                _message.value = "تعذر منح الشارة: ${result.exceptionOrNull()?.message}"
+                _message.value = UserErrorMapper.toArabic(result.exceptionOrNull(), "تعذر منح الشارة")
             }
         }
     }
@@ -112,7 +113,7 @@ class ScoutSingleHobbyBadgeViewModel(
             if (result.isSuccess) {
                 _message.value = "تم سحب الشارة"
             } else {
-                _message.value = "تعذر سحب الشارة: ${result.exceptionOrNull()?.message}"
+                _message.value = UserErrorMapper.toArabic(result.exceptionOrNull(), "تعذر سحب الشارة")
             }
         }
     }

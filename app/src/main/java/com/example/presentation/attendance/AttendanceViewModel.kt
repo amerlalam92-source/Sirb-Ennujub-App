@@ -25,6 +25,7 @@ import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutRepository
 import com.example.domain.settings.CustomTerms
 import com.example.domain.settings.SettingsRepository
+import com.example.presentation.common.UserErrorMapper
 import com.example.presentation.reports.PdfExporter
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.lang.ref.WeakReference
@@ -1044,7 +1045,12 @@ class AttendanceViewModel(
                     overpaymentCredit = initialDraft?.overpaymentCredit ?: 0
                 )
             } catch (e: Exception) {
-                _entryUiState.update { it.copy(isLoading = false, errorMessage = e.localizedMessage) }
+                _entryUiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = UserErrorMapper.toArabic(e, "تعذر تحميل بيانات الحضور")
+                    )
+                }
             }
         }
     }
@@ -1893,7 +1899,10 @@ class AttendanceViewModel(
                 }
                 is ConfirmationOutcome.Failed -> {
                     val remaining = pendingSavesCounter.get().coerceAtLeast(0)
-                    val fallbackMsg = flushOutcome.error.message ?: "فشل حفظ بعض البيانات، يرجى المحاولة مرة أخرى."
+                    val fallbackMsg = UserErrorMapper.toArabic(
+                        flushOutcome.error,
+                        "فشل حفظ بعض البيانات، يرجى المحاولة مرة أخرى."
+                    )
                     _entryUiState.update {
                         it.copy(
                             isFinishing = false,

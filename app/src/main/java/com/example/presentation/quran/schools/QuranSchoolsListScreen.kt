@@ -16,8 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Warning
 import com.example.presentation.common.AppAlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.quran.QuranSchool
@@ -160,7 +161,7 @@ fun QuranSchoolsListScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = Icons.Default.MenuBook,
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                 contentDescription = null,
                                 modifier = Modifier.size(72.dp),
                                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
@@ -252,11 +253,15 @@ fun QuranSchoolsListScreen(
         }
     }
 
+    val isSaving = (uiState as? QuranSchoolsUiState.Success)?.isSaving == true
+    val isDeleting = (uiState as? QuranSchoolsUiState.Success)?.isDeleting == true
+
     // حوار إضافة مدرسة جديدة
     if (showAddDialog) {
         QuranSchoolFormDialog(
             initialSchool = null,
-            onDismiss = { showAddDialog = false },
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) showAddDialog = false },
             onSave = { name, teacherName, teacherPhone, address, notes ->
                 viewModel.addSchool(name, teacherName, teacherPhone, address, notes) {
                     showAddDialog = false
@@ -269,7 +274,8 @@ fun QuranSchoolsListScreen(
     editingSchool?.let { school ->
         QuranSchoolFormDialog(
             initialSchool = school,
-            onDismiss = { editingSchool = null },
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) editingSchool = null },
             onSave = { name, teacherName, teacherPhone, address, notes ->
                 viewModel.updateSchool(
                     school.copy(
@@ -289,7 +295,11 @@ fun QuranSchoolsListScreen(
     // حوار تأكيد الحذف
     schoolToDelete?.let { school ->
         AppAlertDialog(
-            onDismissRequest = { schoolToDelete = null },
+            onDismissRequest = { if (!isDeleting) schoolToDelete = null },
+            properties = DialogProperties(
+                dismissOnBackPress = !isDeleting,
+                dismissOnClickOutside = !isDeleting
+            ),
             icon = {
                 Icon(
                     imageVector = Icons.Default.Warning,
@@ -311,23 +321,33 @@ fun QuranSchoolsListScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val id = school.id
-                        schoolToDelete = null
-                        viewModel.deleteSchool(id) { errorMsg ->
-                            cannotDeleteMessage = errorMsg
-                        }
+                        viewModel.deleteSchool(
+                            id = school.id,
+                            onCannotDelete = { errorMsg -> cannotDeleteMessage = errorMsg },
+                            onFinished = { schoolToDelete = null }
+                        )
                     },
+                    enabled = !isDeleting,
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     ),
                     modifier = Modifier.testTag("confirm_delete_school_button")
                 ) {
-                    Text(stringResource(R.string.delete_action))
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                    } else {
+                        Text(stringResource(R.string.delete_action))
+                    }
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = { schoolToDelete = null },
+                    enabled = !isDeleting,
                     modifier = Modifier.testTag("cancel_delete_school_button")
                 ) {
                     Text(stringResource(R.string.quran_schools_cancel))

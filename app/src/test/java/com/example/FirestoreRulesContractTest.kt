@@ -50,11 +50,40 @@ class FirestoreRulesContractTest {
             appUpdateLockedRule.containsMatchIn(rules)
         )
 
-        val financeSettingsRule = Regex(
-            """match\s+/finance_settings/\{docId\}\s*\{[^}]*allow\s+create\s*:\s*if\s+isApprovedLeader\(\)\s*;[^}]*allow\s+update,\s*delete\s*:\s*if\s+isApprovedMainLeader\(\)\s*;"""
+        val settingsSplitRule = Regex(
+            """match\s+/settings/\{docId\}\s*\{[^}]*allow\s+create\s*:\s*if\s*\(isApprovedLeader\(\)\s*&&\s*docId\s*==\s*'attendance_points'\)\s*\|\|\s*\(isApprovedMainLeader\(\)\s*&&\s*docId\s+in\s+\['branding',\s*'custom_terms'\]\)\s*;[^}]*allow\s+update,\s*delete\s*:\s*if\s+isApprovedMainLeader\(\)\s*&&\s*docId\s+in\s+\['attendance_points',\s*'branding',\s*'custom_terms'\]\s*;"""
         )
         assertTrue(
-            "finance_settings must restrict update/delete to isApprovedMainLeader()",
+            "settings/{docId} must allow leader create only for attendance_points and restrict branding/custom_terms + updates/deletes to main leader",
+            settingsSplitRule.containsMatchIn(rules)
+        )
+
+        val activitiesMainLeaderDelete = Regex(
+            """match\s+/activities/\{activityId\}\s*\{[^}]*allow\s+read,\s*create,\s*update\s*:\s*if\s+isApprovedLeader\(\)\s*;[^}]*allow\s+delete\s*:\s*if\s+isApprovedMainLeader\(\)\s*;"""
+        )
+        assertTrue(
+            "activities/{activityId} must restrict delete to isApprovedMainLeader()",
+            activitiesMainLeaderDelete.containsMatchIn(rules)
+        )
+
+        assertFalse(
+            "finance_transactions delete rule must not allow isRolledBack bypass for non-main leaders",
+            rules.contains("resource.data.get('isRolledBack', false) == true || isApprovedMainLeader()")
+        )
+
+        val financeSubscriptionsRule = Regex(
+            """match\s+/finance_subscriptions/\{docId\}\s*\{[^}]*allow\s+read,\s*create,\s*update\s*:\s*if\s+isApprovedLeader\(\)\s*;[^}]*allow\s+delete\s*:\s*if\s+isApprovedMainLeader\(\)\s*;"""
+        )
+        assertTrue(
+            "finance_subscriptions must restrict delete to isApprovedMainLeader()",
+            financeSubscriptionsRule.containsMatchIn(rules)
+        )
+
+        val financeSettingsRule = Regex(
+            """match\s+/finance_settings/\{docId\}\s*\{[^}]*allow\s+create\s*:\s*if\s+isApprovedLeader\(\)\s*&&\s*docId\s*==\s*'defaults'\s*;[^}]*allow\s+update,\s*delete\s*:\s*if\s+isApprovedMainLeader\(\)\s*&&\s*docId\s*==\s*'defaults'\s*;"""
+        )
+        assertTrue(
+            "finance_settings must restrict docId to defaults and restrict update/delete to isApprovedMainLeader()",
             financeSettingsRule.containsMatchIn(rules)
         )
     }

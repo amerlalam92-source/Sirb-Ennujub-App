@@ -19,7 +19,9 @@ sealed interface QuranSchoolsUiState {
     data class Success(
         val schools: List<QuranSchoolItem>,
         val activeCount: Int,
-        val userMessage: String? = null
+        val userMessage: String? = null,
+        val isSaving: Boolean = false,
+        val isDeleting: Boolean = false
     ) : QuranSchoolsUiState
 
     data class Error(val message: String) : QuranSchoolsUiState

@@ -112,4 +112,50 @@ class AppTimeZoneTest {
         val ageTokyo = scout.age
         assertEquals(ageLa, ageTokyo)
     }
+
+    @Test
+    fun `toPickerMillis and fromPickerMillis convert accurately across negative, positive, and DST timezones`() {
+        // 2026-06-15 00:30 in Africa/Algiers (UTC+1) is 2026-06-14 23:30 UTC.
+        // Passing raw millis directly to Material3 DatePicker would highlight June 14;
+        // toPickerMillis must produce 2026-06-15T00:00:00Z.
+        val algiersEarlyMorning = ZonedDateTime.of(2026, 6, 15, 0, 30, 0, 0, AppTimeZone.ZONE_ID)
+            .toInstant()
+            .toEpochMilli()
+        val expectedPickerUtc = ZonedDateTime.of(2026, 6, 15, 0, 0, 0, 0, ZoneId.of("UTC"))
+            .toInstant()
+            .toEpochMilli()
+
+        val timezonesToTest = listOf(
+            "America/Los_Angeles",
+            "UTC",
+            "Asia/Tokyo"
+        )
+
+        timezonesToTest.forEach { tzId ->
+            TimeZone.setDefault(TimeZone.getTimeZone(tzId))
+
+            val pickerMillis = AppTimeZone.toPickerMillis(algiersEarlyMorning)
+            assertEquals("Failed toPickerMillis under $tzId", expectedPickerUtc, pickerMillis)
+
+            val roundTripMidnight = AppTimeZone.fromPickerMillis(pickerMillis)
+            val expectedAlgiersMidnight = ZonedDateTime.of(2026, 6, 15, 0, 0, 0, 0, AppTimeZone.ZONE_ID)
+                .toInstant()
+                .toEpochMilli()
+            assertEquals("Failed fromPickerMillis midnight under $tzId", expectedAlgiersMidnight, roundTripMidnight)
+            assertEquals("2026/06/15", AppTimeZone.newDateFormat("yyyy/MM/dd", AppLocale.AR_DZ).format(roundTripMidnight))
+
+            // Preserving time-of-day across a date change (including US DST spring-forward date 2026-03-08)
+            val refWithTime = ZonedDateTime.of(2026, 1, 10, 14, 25, 30, 0, AppTimeZone.ZONE_ID)
+                .toInstant()
+                .toEpochMilli()
+            val dstDatePickerUtc = ZonedDateTime.of(2026, 3, 8, 0, 0, 0, 0, ZoneId.of("UTC"))
+                .toInstant()
+                .toEpochMilli()
+            val preserved = AppTimeZone.fromPickerMillis(dstDatePickerUtc, keepTimeOfDayFrom = refWithTime)
+            val expectedPreserved = ZonedDateTime.of(2026, 3, 8, 14, 25, 30, 0, AppTimeZone.ZONE_ID)
+                .toInstant()
+                .toEpochMilli()
+            assertEquals("Failed keepTimeOfDayFrom on DST date under $tzId", expectedPreserved, preserved)
+        }
+    }
 }

@@ -64,6 +64,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,6 +109,8 @@ fun ScoutListScreen(
     val uiState by viewModel.listUiState.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
+    val progressMessage by viewModel.progressMessage.collectAsStateWithLifecycle()
+    val isActionBusy by viewModel.isActionBusy.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -116,6 +119,16 @@ fun ScoutListScreen(
     var scoutToUnarchive by remember { mutableStateOf<Scout?>(null) }
     var scoutToDelete by remember { mutableStateOf<Scout?>(null) }
     var scoutForPhonePicker by remember { mutableStateOf<Scout?>(null) }
+
+    LaunchedEffect(progressMessage) {
+        progressMessage?.let { msg ->
+            snackbarHostState.showSnackbar(
+                message = msg,
+                duration = androidx.compose.material3.SnackbarDuration.Long
+            )
+            viewModel.clearProgressMessage()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -564,7 +577,7 @@ fun ScoutListScreen(
     // مربع حوار تأكيد الحذف (عند السحب لليسار)
     scoutToDelete?.let { scout ->
         AppAlertDialog(
-            onDismissRequest = { scoutToDelete = null },
+            onDismissRequest = { if (!isActionBusy) scoutToDelete = null },
             title = {
                 Text(
                     text = replaceCustomWords(stringResource(id = R.string.dialog_delete_scout_title), terms),
@@ -581,32 +594,52 @@ fun ScoutListScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val id = scout.id
-                        scoutToDelete = null
-                        viewModel.deleteScout(id) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    message = replaceCustomWords("تم حذف ${terms.scoutSingularDefinite}", terms),
-                                    duration = androidx.compose.material3.SnackbarDuration.Short
-                                )
+                        if (!isActionBusy) {
+                            val id = scout.id
+                            viewModel.deleteScout(
+                                id = id,
+                                onFinished = { scoutToDelete = null }
+                            ) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        message = replaceCustomWords("تم حذف ${terms.scoutSingularDefinite}", terms),
+                                        duration = androidx.compose.material3.SnackbarDuration.Short
+                                    )
+                                }
                             }
                         }
                     },
+                    enabled = !isActionBusy,
                     modifier = Modifier.testTag("confirm_delete_button")
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (isActionBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(id = R.string.action_delete),
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { scoutToDelete = null }) {
+                TextButton(
+                    onClick = { if (!isActionBusy) scoutToDelete = null },
+                    enabled = !isActionBusy
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
             },
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = !isActionBusy,
+                dismissOnClickOutside = !isActionBusy
+            )
         )
     }
 

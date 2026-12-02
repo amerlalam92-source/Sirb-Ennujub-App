@@ -1,12 +1,12 @@
 package com.example.domain.hobby
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
@@ -45,7 +45,7 @@ enum class HobbyBadgeIcon(val key: String, val labelAr: String) {
                 ART -> Icons.Default.Palette
                 SPORT -> Icons.Default.SportsSoccer
                 MEDICAL -> Icons.Default.LocalHospital
-                BOOK -> Icons.Default.MenuBook
+                BOOK -> Icons.AutoMirrored.Filled.MenuBook
                 COMPUTER -> Icons.Default.Computer
                 MUSIC -> Icons.Default.MusicNote
                 PLANT -> Icons.Default.Park

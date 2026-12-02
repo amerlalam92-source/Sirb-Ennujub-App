@@ -4,9 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.domain.activity.ActivityRepository
+import com.example.domain.auth.AuthRepository
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceSettings
 import com.example.domain.finance.FinanceSubscription
+import com.example.domain.finance.SubscriptionStatus
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,8 +31,11 @@ import kotlinx.coroutines.launch
 class SubscriptionDetailViewModel(
     private val activityId: String,
     private val repository: FinanceRepository,
-    private val activityRepository: ActivityRepository
+    private val activityRepository: ActivityRepository,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
+
+    private val guard = InFlightGuard()
 
     private val _selectedFilter = MutableStateFlow(SubscriptionDetailFilter.ALL)
     private val _savingScoutId = MutableStateFlow<String?>(null)
@@ -40,6 +50,12 @@ class SubscriptionDetailViewModel(
     private val _overrideExcusedText = MutableStateFlow("0")
     private val _overrideUnexcusedText = MutableStateFlow("100")
     private val _isSavingOverride = MutableStateFlow(false)
+    private val _isDeletingCollections = MutableStateFlow(false)
+
+    private val isMainLeaderFlow = authRepository
+        ?.observeCurrentLeader()
+        ?.map { it?.isMainLeader == true }
+        ?: flowOf(false)
 
     val uiState: StateFlow<SubscriptionDetailUiState> = combine(
         repository.observeSubscriptionsForActivity(activityId),
@@ -54,7 +70,9 @@ class SubscriptionDetailViewModel(
         _overrideLateText,
         _overrideExcusedText,
         _overrideUnexcusedText,
-        _isSavingOverride
+        _isSavingOverride,
+        isMainLeaderFlow,
+        _isDeletingCollections
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val subs = args[0] as List<FinanceSubscription>
@@ -70,6 +88,8 @@ class SubscriptionDetailViewModel(
         val eText = args[10] as String
         val uText = args[11] as String
         val isSavingOv = args[12] as Boolean
+        val isMainLeader = args[13] as Boolean
+        val isDeletingCols = args[14] as Boolean
 
         val first = subs.firstOrNull()
         val totalRequired = subs.sumOf { it.requiredAmount }
@@ -113,7 +133,9 @@ class SubscriptionDetailViewModel(
             defaultLate = settings.lateAmount,
             defaultExcused = settings.absentExcusedAmount,
             defaultUnexcused = settings.absentUnexcusedAmount,
-            isSavingOverride = isSavingOv
+            isSavingOverride = isSavingOv,
+            isMainLeader = isMainLeader,
+            isDeletingCollections = isDeletingCols
         )
     }.catch { e ->
         if (e is CancellationException) throw e
@@ -139,20 +161,22 @@ class SubscriptionDetailViewModel(
     }
 
     fun savePayment(subscription: FinanceSubscription, newPaid: Int) {
-        val updated = subscription.copy(
-            paidAmount = newPaid,
-            debtAmount = (subscription.requiredAmount - newPaid).coerceAtLeast(0),
-            updatedAt = System.currentTimeMillis()
-        )
-
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(guard, key = "payment_${subscription.scoutId}") {
+            val docId = subscription.id.ifBlank { "${subscription.activityId}_${subscription.scoutId}" }
             _savingScoutId.value = subscription.scoutId
-            val result = repository.upsertSubscription(updated)
+            val result = repository.applyManualPayment(
+                subscriptionId = docId,
+                newPaidAmount = newPaid,
+                expectedPaidAmount = subscription.paidAmount
+            )
             _savingScoutId.value = null
             if (result.isSuccess) {
                 _successMessage.value = "تم حفظ الدفع"
             } else {
-                _errorMessage.value = result.exceptionOrNull()?.localizedMessage ?: "حدث خطأ أثناء حفظ الدفع"
+                _errorMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "حدث خطأ أثناء حفظ الدفع"
+                )
             }
         }
     }
@@ -160,7 +184,7 @@ class SubscriptionDetailViewModel(
     // --- تخصيص مبالغ الاشتراكات لهذا النشاط ---
 
     fun onOpenOverrideDialog() {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(guard, key = "open_override") {
             val activity = activityRepository.getActivityById(activityId)
             val settings = repository.observeSettings().firstOrNull() ?: FinanceSettings()
 
@@ -184,6 +208,7 @@ class SubscriptionDetailViewModel(
     }
 
     fun onDismissOverrideDialog() {
+        if (_isSavingOverride.value) return
         _showOverrideDialog.value = false
     }
 
@@ -208,7 +233,7 @@ class SubscriptionDetailViewModel(
     }
 
     fun onSaveOverride() {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(guard, key = "save_override") {
             _isSavingOverride.value = true
 
             val isCustom = _isCustomOverride.value
@@ -227,41 +252,74 @@ class SubscriptionDetailViewModel(
             val updateRes = activityRepository.updateSubscriptionOverride(activityId, overrideMap)
             if (updateRes.isFailure) {
                 _isSavingOverride.value = false
-                _errorMessage.value = updateRes.exceptionOrNull()?.message ?: "فشل في تحديث مبالغ الاشتراكات"
-                return@launch
+                _errorMessage.value = UserErrorMapper.toArabic(
+                    updateRes.exceptionOrNull(),
+                    "فشل في تحديث مبالغ الاشتراكات"
+                )
+                return@launchGuarded
             }
 
-            // 2) إعادة حساب مبالغ الاشتراكات الحالية للأشبال في هذا النشاط
+            // 2) إعادة حساب المبالغ المطلوبة فقط مع قراءة المدفوع والحالة الحديثة من الخادم
             val settings = repository.observeSettings().firstOrNull() ?: FinanceSettings()
-            val currentSubs = uiState.value.subscriptions
-            currentSubs.forEach { sub ->
-                val newRequired = if (overrideMap != null && overrideMap.containsKey(sub.attendanceStatus.key)) {
-                    overrideMap[sub.attendanceStatus.key] ?: settings.requiredAmountFor(sub.attendanceStatus)
+            val requiredByStatus = SubscriptionStatus.entries.associate { status ->
+                val amount = if (overrideMap != null && overrideMap.containsKey(status.key)) {
+                    overrideMap[status.key] ?: settings.requiredAmountFor(status)
                 } else {
-                    settings.requiredAmountFor(sub.attendanceStatus)
+                    settings.requiredAmountFor(status)
                 }
-                val newDebt = (newRequired - sub.paidAmount).coerceAtLeast(0)
-                val updatedSub = sub.copy(
-                    requiredAmount = newRequired,
-                    debtAmount = newDebt,
-                    updatedAt = System.currentTimeMillis()
+                status.key to amount
+            }
+
+            val currentSubs = uiState.value.subscriptions
+            var firstFailure: Throwable? = null
+            currentSubs.forEach { sub ->
+                val docId = sub.id.ifBlank { "${sub.activityId}_${sub.scoutId}" }
+                val newRequired = requiredByStatus[sub.attendanceStatus.key]
+                    ?: settings.requiredAmountFor(sub.attendanceStatus)
+                val res = repository.updateSubscriptionRequiredAmount(
+                    subscriptionId = docId,
+                    newRequiredAmount = newRequired,
+                    requiredByStatus = requiredByStatus
                 )
-                repository.upsertSubscription(updatedSub)
+                if (res.isFailure && firstFailure == null) {
+                    firstFailure = res.exceptionOrNull()
+                }
             }
 
             _isSavingOverride.value = false
-            _showOverrideDialog.value = false
-            _successMessage.value = "تم حفظ مبالغ الاشتراكات لهذا النشاط"
+            if (firstFailure != null) {
+                _errorMessage.value = UserErrorMapper.toArabic(
+                    firstFailure,
+                    "حدث خطأ أثناء تحديث مبالغ الاشتراكات"
+                )
+            } else {
+                _showOverrideDialog.value = false
+                _successMessage.value = "تم حفظ مبالغ الاشتراكات لهذا النشاط"
+            }
         }
     }
 
     fun deleteAllCollectionsForActivity(onDeleted: () -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(guard, key = "delete_collections") {
+            val isMain = if (authRepository != null) {
+                uiState.value.isMainLeader || authRepository.getCurrentLeader()?.isMainLeader == true
+            } else {
+                true
+            }
+            if (!isMain) {
+                _errorMessage.value = "حذف تحصيلات النشاط متاح للقائد الرئيسي فقط"
+                return@launchGuarded
+            }
+            _isDeletingCollections.value = true
             val result = repository.deleteCollectionsForActivity(activityId)
+            _isDeletingCollections.value = false
             if (result.isSuccess) {
                 onDeleted()
             } else {
-                _errorMessage.value = result.exceptionOrNull()?.message ?: "فشل حذف التحصيلات"
+                _errorMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "فشل حذف التحصيلات"
+                )
             }
         }
     }
@@ -274,11 +332,12 @@ class SubscriptionDetailViewModel(
     class Factory(
         private val activityId: String,
         private val repository: FinanceRepository,
-        private val activityRepository: ActivityRepository
+        private val activityRepository: ActivityRepository,
+        private val authRepository: AuthRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SubscriptionDetailViewModel(activityId, repository, activityRepository) as T
+            return SubscriptionDetailViewModel(activityId, repository, activityRepository, authRepository) as T
         }
     }
 }

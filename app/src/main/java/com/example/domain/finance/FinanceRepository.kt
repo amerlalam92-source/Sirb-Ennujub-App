@@ -83,6 +83,16 @@ interface FinanceRepository {
         onServerResult: ((Result<Unit>) -> Unit)? = null
     ): Result<Unit>
     suspend fun updateSubscriptionDebtManually(subscriptionId: String, newDebtAmount: Int): Result<Unit>
+    suspend fun applyManualPayment(
+        subscriptionId: String,
+        newPaidAmount: Int,
+        expectedPaidAmount: Int
+    ): Result<Unit>
+    suspend fun updateSubscriptionRequiredAmount(
+        subscriptionId: String,
+        newRequiredAmount: Int,
+        requiredByStatus: Map<String, Int>? = null
+    ): Result<Unit>
 
     // === Settings (إعدادات المالية) ===
     fun observeSettings(): Flow<FinanceSettings>

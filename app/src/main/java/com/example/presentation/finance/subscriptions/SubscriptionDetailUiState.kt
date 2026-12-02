@@ -45,5 +45,7 @@ data class SubscriptionDetailUiState(
     val defaultLate: Int = 50,
     val defaultExcused: Int = 0,
     val defaultUnexcused: Int = 100,
-    val isSavingOverride: Boolean = false
+    val isSavingOverride: Boolean = false,
+    val isMainLeader: Boolean = false,
+    val isDeletingCollections: Boolean = false
 )

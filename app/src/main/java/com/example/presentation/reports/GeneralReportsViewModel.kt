@@ -21,6 +21,7 @@ import com.example.domain.progress.ProgressRepository
 import com.example.domain.progress.ScoutBadge
 import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutRepository
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -285,7 +286,7 @@ class GeneralReportsViewModel(
             }.catch { e ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = e.localizedMessage ?: "حدث خطأ أثناء تحميل بيانات التقارير"
+                    errorMessage = UserErrorMapper.toArabic(e, "حدث خطأ أثناء تحميل بيانات التقارير")
                 )
             }.collect { state ->
                 _uiState.value = state
@@ -343,7 +344,7 @@ class GeneralReportsViewModel(
             }.catch { e ->
                 _progressReportData.value = _progressReportData.value.copy(
                     isLoading = false,
-                    errorMessage = e.localizedMessage ?: "حدث خطأ أثناء تحميل بيانات تقرير التقدم"
+                    errorMessage = UserErrorMapper.toArabic(e, "حدث خطأ أثناء تحميل بيانات تقرير التقدم")
                 )
             }.collect { state ->
                 _progressReportData.value = state
@@ -457,7 +458,7 @@ class GeneralReportsViewModel(
             }.catch { e ->
                 _leadersEvaluationReportData.value = _leadersEvaluationReportData.value.copy(
                     isLoading = false,
-                    errorMessage = e.localizedMessage ?: "حدث خطأ أثناء تحميل بيانات تقرير تقييم القادة"
+                    errorMessage = UserErrorMapper.toArabic(e, "حدث خطأ أثناء تحميل بيانات تقرير تقييم القادة")
                 )
             }.collect { state ->
                 _leadersEvaluationReportData.value = state

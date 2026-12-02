@@ -11,6 +11,7 @@ import com.example.domain.progress.usecases.ObserveBadgeProgressForScoutUseCase
 import com.example.domain.progress.usecases.RevokeBadgeUseCase
 import com.example.domain.progress.usecases.SetRequirementCompletedUseCase
 import com.example.domain.scout.ScoutRepository
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,7 +75,7 @@ class ScoutSingleBadgeProgressViewModel(
                 }
             }.catch { e ->
                 _uiState.value = ScoutSingleBadgeProgressUiState.Error(
-                    e.localizedMessage ?: "حدث خطأ أثناء تحميل بيانات الشارة"
+                    UserErrorMapper.toArabic(e, "حدث خطأ أثناء تحميل بيانات الشارة")
                 )
             }.collect { state ->
                 _uiState.value = state
@@ -99,7 +100,7 @@ class ScoutSingleBadgeProgressViewModel(
             result.onSuccess {
                 onSuccess(targetCompleted)
             }.onFailure { e ->
-                _message.value = e.localizedMessage ?: "فشل تحديث حالة المتطلب"
+                _message.value = UserErrorMapper.toArabic(e, "فشل تحديث حالة المتطلب")
             }
         }
     }
@@ -115,7 +116,7 @@ class ScoutSingleBadgeProgressViewModel(
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
-                _message.value = e.localizedMessage ?: "فشل منح الشارة"
+                _message.value = UserErrorMapper.toArabic(e, "فشل منح الشارة")
             }
         }
     }
@@ -131,7 +132,7 @@ class ScoutSingleBadgeProgressViewModel(
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
-                _message.value = e.localizedMessage ?: "فشل سحب الشارة"
+                _message.value = UserErrorMapper.toArabic(e, "فشل سحب الشارة")
             }
         }
     }

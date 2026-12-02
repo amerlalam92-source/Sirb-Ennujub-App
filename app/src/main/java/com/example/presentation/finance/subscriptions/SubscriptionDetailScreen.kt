@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -140,15 +140,18 @@ fun SubscriptionDetailScreen(
                             contentDescription = stringResource(id = R.string.subscription_override_action)
                         )
                     }
-                    IconButton(
-                        onClick = { showDeleteConfirmationDialog = true },
-                        modifier = Modifier.testTag("subscription_detail_delete_all_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = stringResource(id = R.string.action_delete_all_collections),
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                    if (uiState.isMainLeader) {
+                        IconButton(
+                            onClick = { showDeleteConfirmationDialog = true },
+                            enabled = !uiState.isDeletingCollections,
+                            modifier = Modifier.testTag("subscription_detail_delete_all_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(id = R.string.action_delete_all_collections),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             )
@@ -370,7 +373,7 @@ fun SubscriptionDetailScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Assignment,
+                                        imageVector = Icons.AutoMirrored.Filled.Assignment,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(36.dp)
@@ -436,7 +439,15 @@ fun SubscriptionDetailScreen(
 
     if (showDeleteConfirmationDialog) {
         AppAlertDialog(
-            onDismissRequest = { showDeleteConfirmationDialog = false },
+            onDismissRequest = {
+                if (!uiState.isDeletingCollections) {
+                    showDeleteConfirmationDialog = false
+                }
+            },
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = !uiState.isDeletingCollections,
+                dismissOnClickOutside = !uiState.isDeletingCollections
+            ),
             title = { Text(stringResource(id = R.string.dialog_delete_all_collections_title)) },
             text = { Text(stringResource(id = R.string.dialog_delete_all_collections_message)) },
             confirmButton = {
@@ -445,6 +456,7 @@ fun SubscriptionDetailScreen(
                         showDeleteConfirmationDialog = false
                         viewModel.deleteAllCollectionsForActivity(onDeleted = onNavigateBack)
                     },
+                    enabled = !uiState.isDeletingCollections,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.testTag("subscription_detail_confirm_delete_button")
                 ) {
@@ -454,6 +466,7 @@ fun SubscriptionDetailScreen(
             dismissButton = {
                 TextButton(
                     onClick = { showDeleteConfirmationDialog = false },
+                    enabled = !uiState.isDeletingCollections,
                     modifier = Modifier.testTag("subscription_detail_cancel_delete_button")
                 ) {
                     Text(stringResource(id = R.string.action_cancel))

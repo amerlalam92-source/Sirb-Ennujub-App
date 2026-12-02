@@ -7,6 +7,7 @@ import com.example.domain.common.AppTimeZone
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceTransaction
 import com.example.domain.finance.FinanceTransactionType
+import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -192,7 +193,10 @@ class DonationsViewModel(
                 _uiState.update { current ->
                     current.copy(
                         formState = current.formState?.copy(isSaving = false),
-                        errorMessage = result.exceptionOrNull()?.message ?: "فشلت العملية"
+                        errorMessage = UserErrorMapper.toArabic(
+                            result.exceptionOrNull(),
+                            "فشلت العملية"
+                        )
                     )
                 }
             }
@@ -223,7 +227,10 @@ class DonationsViewModel(
                 _uiState.update {
                     it.copy(
                         deleteConfirmTransaction = null,
-                        errorMessage = result.exceptionOrNull()?.message ?: "فشل حذف التبرع"
+                        errorMessage = UserErrorMapper.toArabic(
+                            result.exceptionOrNull(),
+                            "فشل حذف التبرع"
+                        )
                     )
                 }
             }

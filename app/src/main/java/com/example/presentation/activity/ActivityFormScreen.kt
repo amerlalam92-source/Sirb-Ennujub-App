@@ -27,15 +27,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Save
@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.activity.ActivityType
+import com.example.domain.common.AppTimeZone
 import com.example.presentation.common.LocalAppTerms
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -702,7 +703,7 @@ fun ActivityFormScreen(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.FactCheck,
+                                    imageVector = Icons.AutoMirrored.Filled.FactCheck,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -766,7 +767,7 @@ fun ActivityFormScreen(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Notes,
+                                    imageVector = Icons.AutoMirrored.Filled.Notes,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -831,12 +832,18 @@ fun ActivityFormScreen(
 
     // منتقي تاريخ البداية
     if (showStartDatePicker) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = formState.startDate)
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = AppTimeZone.toPickerMillis(formState.startDate)
+        )
         AppDatePickerDialog(
             onDismissRequest = { showStartDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { viewModel.onFormStartDateChanged(it) }
+                    pickerState.selectedDateMillis?.let {
+                        viewModel.onFormStartDateChanged(
+                            AppTimeZone.fromPickerMillis(it, keepTimeOfDayFrom = formState.startDate)
+                        )
+                    }
                     showStartDatePicker = false
                 }) {
                     Text(stringResource(id = R.string.confirm_action))
@@ -854,12 +861,18 @@ fun ActivityFormScreen(
 
     // منتقي تاريخ النهاية
     if (showEndDatePicker) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = formState.endDate)
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = AppTimeZone.toPickerMillis(formState.endDate)
+        )
         AppDatePickerDialog(
             onDismissRequest = { showEndDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { viewModel.onFormEndDateChanged(it) }
+                    pickerState.selectedDateMillis?.let {
+                        viewModel.onFormEndDateChanged(
+                            AppTimeZone.fromPickerMillis(it, keepTimeOfDayFrom = formState.endDate)
+                        )
+                    }
                     showEndDatePicker = false
                 }) {
                     Text(stringResource(id = R.string.confirm_action))

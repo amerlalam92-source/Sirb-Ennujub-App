@@ -66,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.progress.BadgeLevel
@@ -291,11 +292,15 @@ fun ProgressCatalogScreen(
 
     val hobbyBadges = (uiState as? ProgressCatalogUiState.Success)?.hobbyBadges.orEmpty()
 
+    val isSaving = (uiState as? ProgressCatalogUiState.Success)?.isSaving == true
+    val isDeleting = (uiState as? ProgressCatalogUiState.Success)?.isDeleting == true
+
     // حوار إضافة متطلب جديد
     if (showAddDialog) {
         ProgressRequirementFormDialog(
             initialRequirement = null,
-            onDismiss = { showAddDialog = false },
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) showAddDialog = false },
             onConfirm = { title, description, linkedCount ->
                 viewModel.addRequirement(title, description, linkedCount) {
                     showAddDialog = false
@@ -308,7 +313,8 @@ fun ProgressCatalogScreen(
     editingRequirement?.let { req ->
         ProgressRequirementFormDialog(
             initialRequirement = req,
-            onDismiss = { editingRequirement = null },
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) editingRequirement = null },
             onConfirm = { title, description, linkedCount ->
                 viewModel.updateRequirement(
                     req.copy(
@@ -326,7 +332,11 @@ fun ProgressCatalogScreen(
     // حوار تأكيد الحذف
     requirementToDelete?.let { req ->
         AppAlertDialog(
-            onDismissRequest = { requirementToDelete = null },
+            onDismissRequest = { if (!isDeleting) requirementToDelete = null },
+            properties = DialogProperties(
+                dismissOnBackPress = !isDeleting,
+                dismissOnClickOutside = !isDeleting
+            ),
             title = {
                 Text(
                     text = stringResource(id = R.string.progress_delete_dialog_title),
@@ -337,23 +347,34 @@ fun ProgressCatalogScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val id = req.id
-                        requirementToDelete = null
                         viewModel.deleteRequirement(
-                            id = id,
-                            onCannotDelete = { showCannotDeleteAlert = true }
+                            id = req.id,
+                            onCannotDelete = { showCannotDeleteAlert = true },
+                            onFinished = { requirementToDelete = null }
                         )
                     },
+                    enabled = !isDeleting,
                     modifier = Modifier.testTag("confirm_delete_requirement_button")
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.action_delete_permanent),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(id = R.string.action_delete_permanent),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { requirementToDelete = null }) {
+                TextButton(
+                    onClick = { requirementToDelete = null },
+                    enabled = !isDeleting
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
             }

@@ -20,6 +20,9 @@ import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutRepository
 import com.example.domain.settings.CustomTerms
 import com.example.domain.settings.TermsRepository
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import com.example.presentation.reports.PdfExporter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +62,7 @@ class EvaluationViewModel(
     )
     val uiState: StateFlow<EvaluationUiState> = _uiState.asStateFlow()
 
+    private val guard = InFlightGuard()
     private var evaluationsJob: Job? = null
     private var leadersNamesJob: Job? = null
     private var currentTerms = CustomTerms()
@@ -245,7 +249,12 @@ class EvaluationViewModel(
 
             sourceFlow
                 .catch { e ->
-                    _uiState.update { it.copy(isLoading = false, snackbarMessage = e.message) }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            snackbarMessage = UserErrorMapper.toArabic(e, "حدث خطأ أثناء تحميل التقييمات")
+                        )
+                    }
                 }
                 .collect { evalList ->
                     if (isMainLeader) {
@@ -293,6 +302,7 @@ class EvaluationViewModel(
      * إغلاق نافذة التقييم
      */
     fun dismissEvaluationDialog() {
+        if (_uiState.value.isSaving) return
         _uiState.update { it.copy(selectedScoutForEvaluation = null) }
     }
 
@@ -300,6 +310,7 @@ class EvaluationViewModel(
      * تعيين أو إلغاء تقييم مراد حذفه بعد تأكيد المستخدم
      */
     fun setPendingDeleteEvaluation(evaluationId: String?) {
+        if (_uiState.value.isSaving) return
         _uiState.update { it.copy(pendingDeleteEvaluationId = evaluationId) }
     }
 
@@ -320,26 +331,33 @@ class EvaluationViewModel(
             return
         }
 
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(guard, key = "evalMutation:$evaluationId") {
             _uiState.update { it.copy(isSaving = true) }
-            val result = evaluationRepository.deleteEvaluation(evaluationId)
-            if (result.isSuccess) {
-                _uiState.update {
-                    it.copy(
-                        isSaving = false,
-                        selectedScoutForEvaluation = null,
-                        pendingDeleteEvaluationId = null,
-                        snackbarMessage = "تم حذف التقييم بنجاح"
-                    )
+            try {
+                val result = evaluationRepository.deleteEvaluation(evaluationId)
+                if (result.isSuccess) {
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            selectedScoutForEvaluation = null,
+                            pendingDeleteEvaluationId = null,
+                            snackbarMessage = "تم حذف التقييم بنجاح"
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            pendingDeleteEvaluationId = null,
+                            snackbarMessage = UserErrorMapper.toArabic(
+                                result.exceptionOrNull(),
+                                "فشل حذف التقييم"
+                            )
+                        )
+                    }
                 }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isSaving = false,
-                        pendingDeleteEvaluationId = null,
-                        snackbarMessage = result.exceptionOrNull()?.message ?: "فشل حذف التقييم"
-                    )
-                }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
             }
         }
     }
@@ -368,48 +386,55 @@ class EvaluationViewModel(
             return
         }
 
-        viewModelScope.launch {
+        val currentUser = authRepository.currentUser
+        val leaderId = currentState.currentLeaderId.ifBlank { currentUser?.uid ?: "" }
+        val evalDocId = "${scoutId}_${targetTermId}_$leaderId"
+
+        viewModelScope.launchGuarded(guard, key = "evalMutation:$evalDocId") {
             _uiState.update { it.copy(isSaving = true) }
+            try {
+                val leaderName = currentState.leaderNames[leaderId]
+                    ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
+                    ?: "قائد كشفي"
 
-            val currentUser = authRepository.currentUser
-            val leaderId = currentState.currentLeaderId.ifBlank { currentUser?.uid ?: "" }
-            val leaderName = currentState.leaderNames[leaderId]
-                ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
-                ?: "قائد كشفي"
+                val relevantCriteriaIds = currentState.criteria.map { it.id }.toSet()
+                val filteredScores = scoresMap.filterKeys { it in relevantCriteriaIds }
 
-            val evalDocId = "${scoutId}_${targetTermId}_$leaderId"
-            val relevantCriteriaIds = currentState.criteria.map { it.id }.toSet()
-            val filteredScores = scoresMap.filterKeys { it in relevantCriteriaIds }
+                val evaluation = ScoutEvaluation(
+                    id = evalDocId,
+                    scoutId = scoutId,
+                    activityId = targetTermId,
+                    leaderId = leaderId,
+                    leaderName = leaderName,
+                    criteriaScores = filteredScores,
+                    penaltyAmount = 0,
+                    penaltyReason = null,
+                    testedAmount = testedAmount?.takeIf { it.isNotBlank() },
+                    createdAt = System.currentTimeMillis()
+                )
 
-            val evaluation = ScoutEvaluation(
-                id = evalDocId,
-                scoutId = scoutId,
-                activityId = targetTermId,
-                leaderId = leaderId,
-                leaderName = leaderName,
-                criteriaScores = filteredScores,
-                penaltyAmount = 0,
-                penaltyReason = null,
-                testedAmount = testedAmount?.takeIf { it.isNotBlank() },
-                createdAt = System.currentTimeMillis()
-            )
-
-            val result = evaluationRepository.saveEvaluation(evaluation)
-            if (result.isSuccess) {
-                _uiState.update {
-                    it.copy(
-                        isSaving = false,
-                        selectedScoutForEvaluation = null,
-                        snackbarMessage = "تم حفظ التقييم بنجاح"
-                    )
+                val result = evaluationRepository.saveEvaluation(evaluation)
+                if (result.isSuccess) {
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            selectedScoutForEvaluation = null,
+                            snackbarMessage = "تم حفظ التقييم بنجاح"
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            snackbarMessage = UserErrorMapper.toArabic(
+                                result.exceptionOrNull(),
+                                "فشل حفظ التقييم"
+                            )
+                        )
+                    }
                 }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isSaving = false,
-                        snackbarMessage = result.exceptionOrNull()?.message ?: "فشل حفظ التقييم"
-                    )
-                }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
             }
         }
     }
@@ -603,7 +628,9 @@ class EvaluationViewModel(
                 )
                 PdfExporter.shareRawPointsPdf(file, context, terms = currentTerms)
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "فشل تصدير ملف PDF: ${e.localizedMessage}") }
+                _uiState.update {
+                    it.copy(snackbarMessage = UserErrorMapper.toArabic(e, "فشل تصدير ملف PDF"))
+                }
             }
         }
     }

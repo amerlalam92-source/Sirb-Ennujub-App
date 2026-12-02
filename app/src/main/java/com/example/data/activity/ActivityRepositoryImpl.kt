@@ -10,6 +10,7 @@ import com.example.domain.activity.AttendanceFlagDecision
 import com.example.domain.activity.AttendanceMaintenancePolicy
 import com.example.domain.activity.MaintenanceReport
 import com.example.domain.auth.AuthRepository
+import com.example.domain.common.UserFacingException
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceTransactionType
 import com.example.domain.scout.ScoutRepository
@@ -313,6 +314,9 @@ class ActivityRepositoryImpl(
     }
 
     override suspend fun deleteActivity(id: String): Result<Unit> {
+        if (authRepository.getCurrentLeader()?.isMainLeader != true) {
+            return Result.failure(UserFacingException("حذف النشاط متاح للقائد الرئيسي فقط"))
+        }
         val currentUser = authRepository.currentUser
         val existing = dataSource.getActivityById(id)
         if (existing != null && existing.isLegacy()) {

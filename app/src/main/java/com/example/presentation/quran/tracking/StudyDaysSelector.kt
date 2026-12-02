@@ -43,7 +43,8 @@ fun StudyDaysSelector(
     selectedDays: List<String>,
     onDayToggled: (String) -> Unit,
     modifier: Modifier = Modifier,
-    isError: Boolean = false
+    isError: Boolean = false,
+    enabled: Boolean = true
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         FlowRow(
@@ -58,6 +59,7 @@ fun StudyDaysSelector(
                 FilterChip(
                     selected = isSelected,
                     onClick = { onDayToggled(day.key) },
+                    enabled = enabled,
                     label = { Text(stringResource(day.labelRes)) },
                     shape = RoundedCornerShape(12.dp),
                     colors = FilterChipDefaults.filterChipColors(

@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Cancel
@@ -37,14 +39,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.window.DialogProperties
 import com.example.presentation.common.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -99,6 +100,7 @@ import com.example.presentation.common.LocalAppTerms
 import com.example.domain.settings.replaceCustomWords
 import com.example.presentation.attendance.AttendanceRowItem
 import com.example.presentation.common.CustomTopAppBar
+import com.example.presentation.common.UserErrorMapper
 import com.example.presentation.reports.PdfExporter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -128,6 +130,10 @@ fun ActivityDetailScreen(
     val isExportingReportPdf by viewModel.isExportingReportPdf.collectAsStateWithLifecycle()
     val pdfExportError by viewModel.pdfExportError.collectAsStateWithLifecycle()
     val dateSyncWarning by viewModel.dateSyncWarning.collectAsStateWithLifecycle()
+    val isMainLeader by viewModel.isMainLeader.collectAsStateWithLifecycle()
+    val isDeleting by viewModel.isDeleting.collectAsStateWithLifecycle()
+    val isActionBusy by viewModel.isActionBusy.collectAsStateWithLifecycle()
+    val actionError by viewModel.actionError.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -158,6 +164,16 @@ fun ActivityDetailScreen(
         pdfExportError?.let { error ->
             snackbarHostState.showSnackbar(message = error)
             viewModel.dismissPdfExportError()
+        }
+    }
+
+    LaunchedEffect(actionError) {
+        actionError?.let { error ->
+            snackbarHostState.showSnackbar(
+                message = error,
+                duration = SnackbarDuration.Long
+            )
+            viewModel.dismissActionError()
         }
     }
 
@@ -218,31 +234,34 @@ fun ActivityDetailScreen(
                             )
                         }
 
-                        // زر حذف النشاط
-                        val isLegacyActivity = activity.isLegacy()
-                        IconButton(
-                            onClick = {
-                                if (isLegacyActivity) {
-                                    Toast.makeText(
-                                        context,
-                                        "لا يمكن حذف الأنشطة القديمة. يرجى تعديل المالية يدوياً أولاً.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                } else {
-                                    showDeleteDialog = true
-                                }
-                            },
-                            modifier = Modifier.testTag("delete_activity_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "حذف النشاط",
-                                tint = if (isLegacyActivity) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                }
-                            )
+                        // زر حذف النشاط (للقائد الرئيسي فقط)
+                        if (isMainLeader) {
+                            val isLegacyActivity = activity.isLegacy()
+                            IconButton(
+                                onClick = {
+                                    if (isLegacyActivity) {
+                                        Toast.makeText(
+                                            context,
+                                            "لا يمكن حذف الأنشطة القديمة. يرجى تعديل المالية يدوياً أولاً.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } else {
+                                        showDeleteDialog = true
+                                    }
+                                },
+                                enabled = !isDeleting,
+                                modifier = Modifier.testTag("delete_activity_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "حذف النشاط",
+                                    tint = if (isLegacyActivity || isDeleting) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -499,7 +518,7 @@ fun ActivityDetailScreen(
                                                 } catch (e: Exception) {
                                                     Toast.makeText(
                                                         context,
-                                                        e.localizedMessage ?: "تعذر إنشاء ملف PDF",
+                                                        UserErrorMapper.toArabic(e, "تعذر إنشاء ملف PDF"),
                                                         Toast.LENGTH_SHORT
                                                     ).show()
                                                 } finally {
@@ -645,7 +664,7 @@ fun ActivityDetailScreen(
                             DetailSectionCard(title = stringResource(id = R.string.section_activity_objectives_tools)) {
                                 if (activity.objectives.isNotBlank()) {
                                     DetailItemRow(
-                                        icon = Icons.Default.FactCheck,
+                                        icon = Icons.AutoMirrored.Filled.FactCheck,
                                         label = stringResource(id = R.string.activity_objectives_label),
                                         value = activity.objectives
                                     )
@@ -673,7 +692,7 @@ fun ActivityDetailScreen(
                         if (activity.notes.isNotBlank()) {
                             DetailSectionCard(title = stringResource(id = R.string.notes_label)) {
                                 DetailItemRow(
-                                    icon = Icons.Default.Notes,
+                                    icon = Icons.AutoMirrored.Filled.Notes,
                                     label = stringResource(id = R.string.notes_label),
                                     value = activity.notes
                                 )
@@ -748,7 +767,7 @@ fun ActivityDetailScreen(
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.FactCheck,
+                                        imageVector = Icons.AutoMirrored.Filled.FactCheck,
                                         contentDescription = null,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -949,16 +968,15 @@ fun ActivityDetailScreen(
                 Button(
                     onClick = {
                         val report = reportText.trim()
-                        if (ReportValidator.isReportValid(report)) {
-                            showReportDialog = false
+                        if (ReportValidator.isReportValid(report) && !isActionBusy) {
                             if (isEditingReportOnly) {
-                                viewModel.updateReport(activityId, report)
+                                viewModel.updateReport(activityId, report) { showReportDialog = false }
                             } else {
-                                viewModel.markAsDoneWithReport(activityId, report)
+                                viewModel.markAsDoneWithReport(activityId, report) { showReportDialog = false }
                             }
                         }
                     },
-                    enabled = isValid,
+                    enabled = isValid && !isActionBusy,
                     modifier = Modifier.testTag("confirm_save_report_btn")
                 ) {
                     Text(
@@ -968,18 +986,25 @@ fun ActivityDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showReportDialog = false }) {
+                TextButton(
+                    onClick = { if (!isActionBusy) showReportDialog = false },
+                    enabled = !isActionBusy
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
             },
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            properties = DialogProperties(
+                dismissOnBackPress = !isActionBusy,
+                dismissOnClickOutside = !isActionBusy
+            )
         )
     }
 
     // حوار تأكيد الحذف
     if (showDeleteDialog) {
         AppAlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { if (!isDeleting) showDeleteDialog = false },
             title = {
                 Text(
                     text = stringResource(id = R.string.confirm_delete_activity_title),
@@ -996,31 +1021,50 @@ fun ActivityDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        showDeleteDialog = false
-                        viewModel.deleteActivity(activityId)
+                        if (!isDeleting) {
+                            viewModel.deleteActivity(activityId) {
+                                showDeleteDialog = false
+                            }
+                        }
                     },
+                    enabled = !isDeleting,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
                     modifier = Modifier.testTag("confirm_delete_activity_btn")
                 ) {
-                    Text(stringResource(id = R.string.delete_activity_action))
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                    } else {
+                        Text(stringResource(id = R.string.delete_activity_action))
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    onClick = { if (!isDeleting) showDeleteDialog = false },
+                    enabled = !isDeleting
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
             },
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            properties = DialogProperties(
+                dismissOnBackPress = !isDeleting,
+                dismissOnClickOutside = !isDeleting
+            )
         )
     }
 
     // حوار تأكيد الإلغاء
     if (showCancelDialog) {
         AppAlertDialog(
-            onDismissRequest = { showCancelDialog = false },
+            onDismissRequest = { if (!isActionBusy) showCancelDialog = false },
             title = {
                 Text(
                     text = stringResource(id = R.string.confirm_cancel_activity_title),
@@ -1036,20 +1080,30 @@ fun ActivityDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        showCancelDialog = false
-                        viewModel.cancelActivity(activityId)
+                        if (!isActionBusy) {
+                            showCancelDialog = false
+                            viewModel.cancelActivity(activityId)
+                        }
                     },
+                    enabled = !isActionBusy,
                     modifier = Modifier.testTag("confirm_cancel_activity_btn")
                 ) {
                     Text(stringResource(id = R.string.confirm_action))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCancelDialog = false }) {
+                TextButton(
+                    onClick = { if (!isActionBusy) showCancelDialog = false },
+                    enabled = !isActionBusy
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
             },
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(16.dp),
+            properties = DialogProperties(
+                dismissOnBackPress = !isActionBusy,
+                dismissOnClickOutside = !isActionBusy
+            )
         )
     }
 }

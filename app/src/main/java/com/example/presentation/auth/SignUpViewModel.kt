@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.domain.auth.AuthRepository
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.launchGuarded
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
@@ -26,6 +28,7 @@ class SignUpViewModel(
     private val googleSignInHelper: com.example.data.auth.GoogleSignInHelper
 ) : ViewModel() {
 
+    private val authGuard = InFlightGuard()
     private val _uiState = MutableStateFlow(SignUpUiState())
     val uiState: StateFlow<SignUpUiState> = _uiState.asStateFlow()
 
@@ -131,6 +134,8 @@ class SignUpViewModel(
             return
         }
 
+        if (authGuard.isInFlight("auth")) return
+
         // بدء عملية إنشاء الحساب
         _uiState.update {
             it.copy(
@@ -139,63 +144,76 @@ class SignUpViewModel(
             )
         }
 
-        viewModelScope.launch {
-            val result = authRepository.signUp(fullName, email, password)
-            result.fold(
-                onSuccess = {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isSignUpSuccess = true
-                        )
+        val job = viewModelScope.launchGuarded(authGuard, key = "auth") {
+            try {
+                val result = authRepository.signUp(fullName, email, password)
+                result.fold(
+                    onSuccess = {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isSignUpSuccess = true
+                            )
+                        }
+                    },
+                    onFailure = { exception ->
+                        val errorRes = when (exception) {
+                            is FirebaseAuthUserCollisionException -> R.string.error_email_already_in_use
+                            is FirebaseAuthWeakPasswordException -> R.string.error_weak_password
+                            is FirebaseAuthInvalidCredentialsException -> R.string.error_invalid_email
+                            is FirebaseFirestoreException -> R.string.error_profile_creation_deferred
+                            else -> R.string.error_profile_creation_deferred
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                generalErrorRes = errorRes
+                            )
+                        }
                     }
-                },
-                onFailure = { exception ->
-                    val errorRes = when (exception) {
-                        is FirebaseAuthUserCollisionException -> R.string.error_email_already_in_use
-                        is FirebaseAuthWeakPasswordException -> R.string.error_weak_password
-                        is FirebaseAuthInvalidCredentialsException -> R.string.error_invalid_email
-                        is FirebaseFirestoreException -> R.string.error_profile_creation_deferred
-                        else -> R.string.error_profile_creation_deferred
-                    }
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            generalErrorRes = errorRes
-                        )
-                    }
-                }
-            )
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _uiState.update { it.copy(isLoading = false) }
+                throw e
+            }
+        }
+        if (job == null) {
+            _uiState.update { it.copy(isLoading = false) }
         }
     }
 
     // تسجيل/إنشاء حساب باستخدام حساب Google عبر Credential Manager
     fun signUpWithGoogle(activity: android.app.Activity) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(authGuard, key = "auth") {
             _uiState.update { it.copy(isLoading = true, generalErrorRes = null) }
-            val tokenResult = googleSignInHelper.getGoogleIdToken(activity)
-            tokenResult.fold(
-                onSuccess = { idToken ->
-                    val authResult = authRepository.signInWithGoogle(idToken)
-                    authResult.fold(
-                        onSuccess = {
-                            _uiState.update {
-                                it.copy(isLoading = false, isSignUpSuccess = true)
+            try {
+                val tokenResult = googleSignInHelper.getGoogleIdToken(activity)
+                tokenResult.fold(
+                    onSuccess = { idToken ->
+                        val authResult = authRepository.signInWithGoogle(idToken)
+                        authResult.fold(
+                            onSuccess = {
+                                _uiState.update {
+                                    it.copy(isLoading = false, isSignUpSuccess = true)
+                                }
+                            },
+                            onFailure = { e ->
+                                _uiState.update {
+                                    it.copy(isLoading = false, generalErrorRes = mapGoogleError(e))
+                                }
                             }
-                        },
-                        onFailure = { e ->
-                            _uiState.update {
-                                it.copy(isLoading = false, generalErrorRes = mapGoogleError(e))
-                            }
+                        )
+                    },
+                    onFailure = { e ->
+                        _uiState.update {
+                            it.copy(isLoading = false, generalErrorRes = mapGoogleError(e))
                         }
-                    )
-                },
-                onFailure = { e ->
-                    _uiState.update {
-                        it.copy(isLoading = false, generalErrorRes = mapGoogleError(e))
                     }
-                }
-            )
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _uiState.update { it.copy(isLoading = false) }
+                throw e
+            }
         }
     }
 

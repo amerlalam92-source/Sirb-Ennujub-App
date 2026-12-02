@@ -14,6 +14,9 @@ import com.example.domain.hobby.usecases.ObserveHobbyBadgeByIdUseCase
 import com.example.domain.hobby.usecases.ObserveRequirementsForBadgeUseCase
 import com.example.domain.hobby.usecases.UnarchiveHobbyRequirementUseCase
 import com.example.domain.hobby.usecases.UpdateHobbyRequirementUseCase
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,14 +24,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 sealed interface HobbyBadgeRequirementsUiState {
     data object Loading : HobbyBadgeRequirementsUiState
     data class Success(
         val badge: HobbyBadge?,
         val requirements: List<HobbyBadgeRequirement>,
-        val userMessage: String? = null
+        val userMessage: String? = null,
+        val isSaving: Boolean = false,
+        val isDeleting: Boolean = false
     ) : HobbyBadgeRequirementsUiState
     data class Error(val message: String) : HobbyBadgeRequirementsUiState
 }
@@ -48,19 +52,34 @@ class HobbyBadgeRequirementsViewModel(
     private val _userMessage = MutableStateFlow<String?>(null)
     val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
 
+    private val _isSaving = MutableStateFlow(false)
+    private val _isDeleting = MutableStateFlow(false)
+    private val actionGuard = InFlightGuard()
+
     val uiState: StateFlow<HobbyBadgeRequirementsUiState> = combine(
         observeHobbyBadgeByIdUseCase(badgeId),
         observeRequirementsForBadgeUseCase(badgeId),
-        _userMessage
-    ) { badge, reqs, msg ->
+        _userMessage,
+        _isSaving,
+        _isDeleting
+    ) { badge, reqs, msg, saving, deleting ->
         HobbyBadgeRequirementsUiState.Success(
             badge = badge,
             requirements = reqs.sortedBy { it.order },
-            userMessage = msg
+            userMessage = msg,
+            isSaving = saving,
+            isDeleting = deleting
         ) as HobbyBadgeRequirementsUiState
     }.catch { throwable ->
         Log.w("HobbyBadgeReqVM", "Error observing hobby requirements", throwable)
-        emit(HobbyBadgeRequirementsUiState.Error(throwable.localizedMessage ?: "حدث خطأ غير متوقع أثناء تحميل المتطلبات"))
+        emit(
+            HobbyBadgeRequirementsUiState.Error(
+                UserErrorMapper.toArabic(
+                    throwable,
+                    "حدث خطأ غير متوقع أثناء تحميل المتطلبات"
+                )
+            )
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -72,81 +91,112 @@ class HobbyBadgeRequirementsViewModel(
     }
 
     fun addRequirement(title: String, description: String, onDone: () -> Unit) {
-        viewModelScope.launch {
-            val result = addHobbyRequirementUseCase(
-                HobbyBadgeRequirement(
-                    badgeId = badgeId,
-                    title = title,
-                    description = description
+        viewModelScope.launchGuarded(actionGuard, "save_hobby_req") {
+            _isSaving.value = true
+            try {
+                val result = addHobbyRequirementUseCase(
+                    HobbyBadgeRequirement(
+                        badgeId = badgeId,
+                        title = title,
+                        description = description
+                    )
                 )
-            )
-            if (result.isSuccess) {
-                _userMessage.value = "تمت إضافة المتطلب بنجاح"
-                onDone()
-            } else {
-                _userMessage.value = "تعذر إضافة المتطلب: ${result.exceptionOrNull()?.message}"
+                if (result.isSuccess) {
+                    _userMessage.value = "تمت إضافة المتطلب بنجاح"
+                    onDone()
+                } else {
+                    _userMessage.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر إضافة المتطلب، يرجى المحاولة لاحقاً"
+                    )
+                }
+            } finally {
+                _isSaving.value = false
             }
         }
     }
 
     fun updateRequirement(req: HobbyBadgeRequirement, onDone: () -> Unit) {
-        viewModelScope.launch {
-            val result = updateHobbyRequirementUseCase(req)
-            if (result.isSuccess) {
-                _userMessage.value = "تم تعديل المتطلب"
-                onDone()
-            } else {
-                _userMessage.value = "تعذر تعديل المتطلب: ${result.exceptionOrNull()?.message}"
+        viewModelScope.launchGuarded(actionGuard, "save_hobby_req") {
+            _isSaving.value = true
+            try {
+                val result = updateHobbyRequirementUseCase(req)
+                if (result.isSuccess) {
+                    _userMessage.value = "تم تعديل المتطلب"
+                    onDone()
+                } else {
+                    _userMessage.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر تعديل المتطلب، يرجى المحاولة لاحقاً"
+                    )
+                }
+            } finally {
+                _isSaving.value = false
             }
         }
     }
 
     fun archiveRequirement(id: String) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "archive_req_$id") {
             val result = archiveHobbyRequirementUseCase(id)
             if (result.isSuccess) {
                 _userMessage.value = "تمت أرشفة المتطلب"
             } else {
-                _userMessage.value = "تعذر أرشفة المتطلب"
+                _userMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "تعذر أرشفة المتطلب"
+                )
             }
         }
     }
 
     fun unarchiveRequirement(id: String) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "archive_req_$id") {
             val result = unarchiveHobbyRequirementUseCase(id)
             if (result.isSuccess) {
                 _userMessage.value = "تم إلغاء أرشفة المتطلب"
             } else {
-                _userMessage.value = "تعذر إلغاء الأرشفة"
+                _userMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "تعذر إلغاء الأرشفة"
+                )
             }
         }
     }
 
     fun moveUp(id: String) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "move_req_$id") {
             moveHobbyRequirementUseCase.moveUp(id)
         }
     }
 
     fun moveDown(id: String) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "move_req_$id") {
             moveHobbyRequirementUseCase.moveDown(id)
         }
     }
 
-    fun deleteRequirement(id: String, onCannotDelete: () -> Unit = {}) {
-        viewModelScope.launch {
-            val result = deleteHobbyRequirementUseCase(id)
-            if (result.isSuccess) {
-                _userMessage.value = "تم حذف المتطلب نهائياً"
-            } else {
-                val ex = result.exceptionOrNull()
-                if (ex is IllegalStateException && ex.message == "USED_BY_SCOUTS") {
-                    onCannotDelete()
+    fun deleteRequirement(id: String, onCannotDelete: () -> Unit = {}, onFinished: () -> Unit = {}) {
+        viewModelScope.launchGuarded(actionGuard, "delete_req_$id") {
+            _isDeleting.value = true
+            try {
+                val result = deleteHobbyRequirementUseCase(id)
+                if (result.isSuccess) {
+                    _userMessage.value = "تم حذف المتطلب نهائياً"
                 } else {
-                    _userMessage.value = "تعذر حذف المتطلب: ${ex?.message}"
+                    val ex = result.exceptionOrNull()
+                    if (ex is IllegalStateException && ex.message == "USED_BY_SCOUTS") {
+                        onCannotDelete()
+                    } else {
+                        _userMessage.value = UserErrorMapper.toArabic(
+                            ex,
+                            "تعذر حذف المتطلب، يرجى المحاولة لاحقاً"
+                        )
+                    }
                 }
+            } finally {
+                _isDeleting.value = false
+                onFinished()
             }
         }
     }

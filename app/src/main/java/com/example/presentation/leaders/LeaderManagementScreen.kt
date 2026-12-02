@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.auth.Leader
@@ -196,7 +197,7 @@ fun LeaderManagementScreen(
         val pendingDelete = uiState.leaderPendingDelete
         if (pendingDelete != null) {
             AppAlertDialog(
-                onDismissRequest = { viewModel.dismissDeleteDialog() },
+                onDismissRequest = { if (!uiState.isActionInProgress) viewModel.dismissDeleteDialog() },
                 title = {
                     Text(
                         text = stringResource(id = R.string.leader_delete),
@@ -213,22 +214,36 @@ fun LeaderManagementScreen(
                 confirmButton = {
                     Button(
                         onClick = { viewModel.confirmDeleteLeader() },
+                        enabled = !uiState.isActionInProgress,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error
                         ),
                         modifier = Modifier.testTag("confirm_delete_leader_button")
                     ) {
-                        Text(stringResource(id = R.string.leader_delete))
+                        if (uiState.isActionInProgress) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onError
+                            )
+                        } else {
+                            Text(stringResource(id = R.string.leader_delete))
+                        }
                     }
                 },
                 dismissButton = {
                     TextButton(
                         onClick = { viewModel.dismissDeleteDialog() },
+                        enabled = !uiState.isActionInProgress,
                         modifier = Modifier.testTag("cancel_delete_leader_button")
                     ) {
                         Text(stringResource(id = R.string.cancel_action))
                     }
-                }
+                },
+                properties = DialogProperties(
+                    dismissOnBackPress = !uiState.isActionInProgress,
+                    dismissOnClickOutside = !uiState.isActionInProgress
+                )
             )
         }
 
@@ -237,7 +252,7 @@ fun LeaderManagementScreen(
         if (leaderToToggle != null) {
             val isMakingMain = viewModel.isActionMakingMainLeader
             AppAlertDialog(
-                onDismissRequest = { viewModel.dismissToggleMainLeaderDialog() },
+                onDismissRequest = { if (!uiState.isActionInProgress) viewModel.dismissToggleMainLeaderDialog() },
                 title = {
                     Text(
                         text = if (isMakingMain) {
@@ -262,6 +277,7 @@ fun LeaderManagementScreen(
                 confirmButton = {
                     Button(
                         onClick = { viewModel.confirmToggleMainLeader() },
+                        enabled = !uiState.isActionInProgress,
                         colors = if (isMakingMain) {
                             ButtonDefaults.buttonColors()
                         } else {
@@ -271,17 +287,29 @@ fun LeaderManagementScreen(
                         },
                         modifier = Modifier.testTag("confirm_toggle_main_leader_button")
                     ) {
-                        Text(stringResource(id = R.string.action_confirm))
+                        if (uiState.isActionInProgress) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(stringResource(id = R.string.action_confirm))
+                        }
                     }
                 },
                 dismissButton = {
                     TextButton(
                         onClick = { viewModel.dismissToggleMainLeaderDialog() },
+                        enabled = !uiState.isActionInProgress,
                         modifier = Modifier.testTag("cancel_toggle_main_leader_button")
                     ) {
                         Text(stringResource(id = R.string.action_cancel))
                     }
-                }
+                },
+                properties = DialogProperties(
+                    dismissOnBackPress = !uiState.isActionInProgress,
+                    dismissOnClickOutside = !uiState.isActionInProgress
+                )
             )
         }
     }

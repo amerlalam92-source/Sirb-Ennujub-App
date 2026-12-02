@@ -8,6 +8,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.domain.auth.AuthRepository
 import com.example.domain.auth.Leader
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,6 +39,8 @@ sealed interface LeaderManagementEvent {
 class LeaderManagementViewModel(
     private val authRepository: AuthRepository
 ) : ViewModel() {
+
+    private val guard = InFlightGuard()
 
     private val _uiState = MutableStateFlow(LeaderManagementUiState())
     val uiState: StateFlow<LeaderManagementUiState> = _uiState.asStateFlow()
@@ -74,49 +79,73 @@ class LeaderManagementViewModel(
     }
 
     fun approveLeader(leader: Leader) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(guard, key = "leaderAction:${leader.uid}") {
             _uiState.update { it.copy(isActionInProgress = true) }
-            val result = authRepository.updateLeaderStatus(leader.uid, "approved")
-            _uiState.update { it.copy(isActionInProgress = false) }
-            if (result.isSuccess) {
-                _events.emit(LeaderManagementEvent.ShowMessage("تمت الموافقة على القائد ${leader.fullName}"))
-            } else {
-                _events.emit(LeaderManagementEvent.ShowMessage("فشلت عملية الموافقة"))
+            try {
+                val result = authRepository.updateLeaderStatus(leader.uid, "approved")
+                if (result.isSuccess) {
+                    _events.emit(LeaderManagementEvent.ShowMessage("تمت الموافقة على القائد ${leader.fullName}"))
+                } else {
+                    _events.emit(
+                        LeaderManagementEvent.ShowMessage(
+                            UserErrorMapper.toArabic(result.exceptionOrNull(), "فشلت عملية الموافقة")
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isActionInProgress = false) }
             }
         }
     }
 
     fun rejectLeader(leader: Leader) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(guard, key = "leaderAction:${leader.uid}") {
             _uiState.update { it.copy(isActionInProgress = true) }
-            val result = authRepository.deleteLeader(leader.uid)
-            _uiState.update { it.copy(isActionInProgress = false) }
-            if (result.isSuccess) {
-                _events.emit(LeaderManagementEvent.ShowMessage("تم رفض طلب القائد ${leader.fullName}"))
-            } else {
-                _events.emit(LeaderManagementEvent.ShowMessage("فشلت عملية الرفض"))
+            try {
+                val result = authRepository.deleteLeader(leader.uid)
+                if (result.isSuccess) {
+                    _events.emit(LeaderManagementEvent.ShowMessage("تم رفض طلب القائد ${leader.fullName}"))
+                } else {
+                    _events.emit(
+                        LeaderManagementEvent.ShowMessage(
+                            UserErrorMapper.toArabic(result.exceptionOrNull(), "فشلت عملية الرفض")
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isActionInProgress = false) }
             }
         }
     }
 
     fun requestDeleteLeader(leader: Leader) {
+        if (_uiState.value.isActionInProgress) return
         _uiState.update { it.copy(leaderPendingDelete = leader) }
     }
 
     fun dismissDeleteDialog() {
+        if (_uiState.value.isActionInProgress) return
         _uiState.update { it.copy(leaderPendingDelete = null) }
     }
 
     fun confirmDeleteLeader() {
         val leader = _uiState.value.leaderPendingDelete ?: return
-        _uiState.update { it.copy(leaderPendingDelete = null, isActionInProgress = true) }
-        viewModelScope.launch {
-            val result = authRepository.deleteLeader(leader.uid)
-            _uiState.update { it.copy(isActionInProgress = false) }
-            if (result.isSuccess) {
-                _events.emit(LeaderManagementEvent.ShowMessage("تم حذف القائد ${leader.fullName}"))
-            } else {
-                _events.emit(LeaderManagementEvent.ShowMessage("فشل حذف القائد"))
+        viewModelScope.launchGuarded(guard, key = "deleteLeader:${leader.uid}") {
+            _uiState.update { it.copy(isActionInProgress = true) }
+            try {
+                val result = authRepository.deleteLeader(leader.uid)
+                _uiState.update { it.copy(leaderPendingDelete = null) }
+                if (result.isSuccess) {
+                    _events.emit(LeaderManagementEvent.ShowMessage("تم حذف القائد ${leader.fullName}"))
+                } else {
+                    _events.emit(
+                        LeaderManagementEvent.ShowMessage(
+                            UserErrorMapper.toArabic(result.exceptionOrNull(), "فشل حذف القائد")
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isActionInProgress = false) }
             }
         }
     }
@@ -126,6 +155,7 @@ class LeaderManagementViewModel(
     }
 
     fun onToggleMainLeaderClicked(leader: Leader) {
+        if (_uiState.value.isActionInProgress) return
         val isRevoking = leader.isMainLeader
         val mainLeadersCount = getMainLeadersCount()
         if (isRevoking && mainLeadersCount <= 1) {
@@ -146,20 +176,29 @@ class LeaderManagementViewModel(
     fun confirmToggleMainLeader() {
         val leader = leaderToToggle ?: return
         val newStatus = isActionMakingMainLeader
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(guard, key = "toggleMainLeader:${leader.uid}") {
             _uiState.update { it.copy(isActionInProgress = true) }
-            val result = authRepository.toggleMainLeader(leader.uid, newStatus)
-            _uiState.update { it.copy(isActionInProgress = false) }
-            if (result.isSuccess) {
-                _events.emit(LeaderManagementEvent.ShowMessage("تم التحديث بنجاح"))
-                leaderToToggle = null
-            } else {
-                _events.emit(LeaderManagementEvent.ShowMessage("فشل تحديث صفة القائد"))
+            try {
+                val result = authRepository.toggleMainLeader(leader.uid, newStatus)
+                if (result.isSuccess) {
+                    leaderToToggle = null
+                    _events.emit(LeaderManagementEvent.ShowMessage("تم التحديث بنجاح"))
+                } else {
+                    leaderToToggle = null
+                    _events.emit(
+                        LeaderManagementEvent.ShowMessage(
+                            UserErrorMapper.toArabic(result.exceptionOrNull(), "فشل تحديث صفة القائد")
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isActionInProgress = false) }
             }
         }
     }
 
     fun dismissToggleMainLeaderDialog() {
+        if (_uiState.value.isActionInProgress) return
         leaderToToggle = null
     }
 

@@ -22,13 +22,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Unarchive
@@ -67,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.hobby.HobbyBadge
@@ -230,11 +231,15 @@ fun HobbyBadgesCatalogScreen(
         }
     }
 
+    val isSaving = (uiState as? HobbyBadgesCatalogUiState.Success)?.isSaving == true
+    val isDeleting = (uiState as? HobbyBadgesCatalogUiState.Success)?.isDeleting == true
+
     // Add dialog
     if (showAddDialog) {
         HobbyBadgeFormDialog(
             initialBadge = null,
-            onDismiss = { showAddDialog = false },
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) showAddDialog = false },
             onConfirm = { name, desc, iconKey ->
                 viewModel.addBadge(name, desc, iconKey) {
                     showAddDialog = false
@@ -247,7 +252,8 @@ fun HobbyBadgesCatalogScreen(
     editingBadge?.let { badge ->
         HobbyBadgeFormDialog(
             initialBadge = badge,
-            onDismiss = { editingBadge = null },
+            isSaving = isSaving,
+            onDismiss = { if (!isSaving) editingBadge = null },
             onConfirm = { name, desc, iconKey ->
                 viewModel.updateBadge(badge.copy(name = name, description = desc, iconKey = iconKey)) {
                     editingBadge = null
@@ -259,7 +265,11 @@ fun HobbyBadgesCatalogScreen(
     // Delete confirmation dialog
     badgeToDelete?.let { badge ->
         AppAlertDialog(
-            onDismissRequest = { badgeToDelete = null },
+            onDismissRequest = { if (!isDeleting) badgeToDelete = null },
+            properties = DialogProperties(
+                dismissOnBackPress = !isDeleting,
+                dismissOnClickOutside = !isDeleting
+            ),
             title = {
                 Text(
                     text = stringResource(id = R.string.dialog_delete_title),
@@ -270,22 +280,34 @@ fun HobbyBadgesCatalogScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val id = badge.id
-                        badgeToDelete = null
-                        viewModel.deleteBadge(id, onCannotDelete = {
-                            showCannotDeleteDialog = true
-                        })
+                        viewModel.deleteBadge(
+                            id = badge.id,
+                            onCannotDelete = { showCannotDeleteDialog = true },
+                            onFinished = { badgeToDelete = null }
+                        )
                     },
+                    enabled = !isDeleting,
                     modifier = Modifier.testTag("confirm_delete_hobby_badge_button")
                 ) {
-                    Text(
-                        text = stringResource(id = R.string.delete_action),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(id = R.string.delete_action),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { badgeToDelete = null }) {
+                TextButton(
+                    onClick = { badgeToDelete = null },
+                    enabled = !isDeleting
+                ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }
             }
@@ -459,7 +481,7 @@ private fun HobbyBadgeCatalogCard(
 
                     DropdownMenuItem(
                         text = { Text("إدارة المتطلبات") },
-                        leadingIcon = { Icon(Icons.Default.FormatListNumbered, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onManageRequirements()

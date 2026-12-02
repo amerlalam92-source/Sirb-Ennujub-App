@@ -41,13 +41,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
@@ -69,6 +69,7 @@ import androidx.compose.material3.Text
 import com.example.presentation.common.AppLocale
 import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.LocalAppTerms
+import com.example.presentation.common.UserErrorMapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -167,7 +168,7 @@ fun TrainingMeetingsRegisterScreen(
                                     } catch (e: Exception) {
                                         Toast.makeText(
                                             context,
-                                            e.localizedMessage ?: "تعذر إنشاء ملف PDF",
+                                            UserErrorMapper.toArabic(e, "تعذر إنشاء ملف PDF"),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     } finally {
@@ -214,7 +215,7 @@ fun TrainingMeetingsRegisterScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.EventNote,
+                                imageVector = Icons.AutoMirrored.Filled.EventNote,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                 modifier = Modifier.size(64.dp)
@@ -619,7 +620,7 @@ fun getStatusColorAndIcon(status: String): Pair<Color, ImageVector> {
         "absent_excused" -> Color(0xFFF57C00) to Icons.Default.Info
         "absent_unexcused" -> Color(0xFFD32F2F) to Icons.Default.Close
         "unrecorded", "—", "-" -> Color(0xFF9E9E9E) to Icons.Default.Remove
-        else -> Color.Gray to Icons.Default.HelpOutline
+        else -> Color.Gray to Icons.AutoMirrored.Filled.HelpOutline
     }
 }
 
@@ -634,7 +635,7 @@ fun getStatusColorAndIcon(status: AttendanceStatus?): Pair<Color, ImageVector> {
         AttendanceStatus.ABSENT_EXCUSED -> Color(0xFFF57C00) to Icons.Default.Info
         AttendanceStatus.ABSENT_UNEXCUSED -> Color(0xFFD32F2F) to Icons.Default.Close
         null -> Color(0xFF9E9E9E) to Icons.Default.Remove
-        else -> Color.Gray to Icons.Default.HelpOutline
+        else -> Color.Gray to Icons.AutoMirrored.Filled.HelpOutline
     }
 }
 

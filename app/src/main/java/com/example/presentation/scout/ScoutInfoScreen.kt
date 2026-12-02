@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarToday
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.School
@@ -366,7 +366,7 @@ fun ScoutInfoScreen(
                         if (scout.notes.isNotBlank()) {
                             InfoSectionCard(title = replaceCustomWords(stringResource(id = R.string.scout_info_section_notes), terms)) {
                                 InfoItemRow(
-                                    icon = Icons.Default.Notes,
+                                    icon = Icons.AutoMirrored.Filled.Notes,
                                     label = replaceCustomWords(stringResource(id = R.string.notes_label), terms),
                                     value = scout.notes
                                 )

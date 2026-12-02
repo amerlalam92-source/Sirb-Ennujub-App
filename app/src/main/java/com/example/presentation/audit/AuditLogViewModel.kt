@@ -9,6 +9,7 @@ import com.example.domain.auth.AuthRepository
 import com.example.domain.auth.Leader
 import com.example.domain.log.ActivityLog
 import com.example.domain.log.ActivityLogRepository
+import com.example.presentation.common.UserErrorMapper
 import com.example.presentation.reports.PdfExporter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +67,7 @@ class AuditLogViewModel(
                 .catch { e ->
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        errorMessage = e.localizedMessage ?: "حدث خطأ أثناء تحميل سجل العمليات"
+                        errorMessage = UserErrorMapper.toArabic(e, "حدث خطأ أثناء تحميل سجل العمليات")
                     )
                 }
                 .collect { (logs, approvedLeaders) ->

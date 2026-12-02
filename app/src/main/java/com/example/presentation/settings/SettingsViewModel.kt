@@ -31,6 +31,9 @@ import android.graphics.Bitmap
 import android.util.Base64
 import com.example.data.preferences.ReminderPreferences
 import com.example.data.settings.LocalSettingsCache
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import com.example.reminders.ActivityReminderScheduler
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.launch
@@ -70,6 +73,8 @@ class SettingsViewModel(
 
     private val _events = MutableSharedFlow<SettingsEvent>()
     val events: SharedFlow<SettingsEvent> = _events.asSharedFlow()
+
+    private val actionGuard = InFlightGuard()
 
     init {
         // مراقبة حالة القائد الحالي (هل هو قائد رئيسي)
@@ -218,25 +223,35 @@ class SettingsViewModel(
             }
             return
         }
-        val current = _uiState.value
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "save_settings") {
+            val current = _uiState.value
             _uiState.update { it.copy(isSaving = true, isSavingPoints = true) }
-            val settings = AttendancePointsSettings(
-                basePoints = current.basePoints,
-                earlyBonus = current.earlyBonus,
-                lateDeduction = current.lateDeduction,
-                veryLateDeduction = current.veryLateDeduction,
-                excusedDeduction = current.excusedDeduction,
-                unexcusedDeduction = current.unexcusedDeduction,
-                kafaaBadgePoints = current.kafaaBadgePoints,
-                extraHobbyBadgePoints = current.extraHobbyBadgePoints
-            )
-            val result = updatePointsSettingsUseCase(settings)
-            _uiState.update { it.copy(isSaving = false, isSavingPoints = false) }
-            if (result.isSuccess) {
-                _events.emit(SettingsEvent.ShowMessage("تم حفظ الإعدادات بنجاح"))
-            } else {
-                _events.emit(SettingsEvent.ShowMessage("فشل حفظ الإعدادات، يرجى المحاولة لاحقاً"))
+            try {
+                val settings = AttendancePointsSettings(
+                    basePoints = current.basePoints,
+                    earlyBonus = current.earlyBonus,
+                    lateDeduction = current.lateDeduction,
+                    veryLateDeduction = current.veryLateDeduction,
+                    excusedDeduction = current.excusedDeduction,
+                    unexcusedDeduction = current.unexcusedDeduction,
+                    kafaaBadgePoints = current.kafaaBadgePoints,
+                    extraHobbyBadgePoints = current.extraHobbyBadgePoints
+                )
+                val result = updatePointsSettingsUseCase(settings)
+                if (result.isSuccess) {
+                    _events.emit(SettingsEvent.ShowMessage("تم حفظ الإعدادات بنجاح"))
+                } else {
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                result.exceptionOrNull(),
+                                "فشل حفظ الإعدادات، يرجى المحاولة لاحقاً"
+                            )
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isSaving = false, isSavingPoints = false) }
             }
         }
     }
@@ -248,28 +263,40 @@ class SettingsViewModel(
     }
 
     fun closeAddCriteriaDialog() {
+        if (_uiState.value.isSavingCriteria) return
         _uiState.update { it.copy(isAddCriteriaDialogOpen = false) }
     }
 
     fun addCriteria(name: String, maxScore: Int, type: CriteriaType) {
         if (name.isBlank()) return
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "add_criteria") {
             _uiState.update { it.copy(isSavingCriteria = true) }
-            val highestOrder = _uiState.value.criteriaList.maxOfOrNull { it.order } ?: 0
-            val criterion = EvaluationCriteria(
-                id = "",
-                name = name.trim(),
-                maxScore = maxScore,
-                type = type.value,
-                order = highestOrder + 1,
-                archived = false
-            )
-            val result = addCriteriaUseCase(criterion)
-            _uiState.update { it.copy(isSavingCriteria = false, isAddCriteriaDialogOpen = false) }
-            if (result.isSuccess) {
-                _events.emit(SettingsEvent.ShowMessage("تمت إضافة معيار التقييم بنجاح"))
-            } else {
-                _events.emit(SettingsEvent.ShowMessage("فشل إضافة المعيار، يرجى المحاولة لاحقاً"))
+            try {
+                val highestOrder = _uiState.value.criteriaList.maxOfOrNull { it.order } ?: 0
+                val criterion = EvaluationCriteria(
+                    id = "",
+                    name = name.trim(),
+                    maxScore = maxScore,
+                    type = type.value,
+                    order = highestOrder + 1,
+                    archived = false
+                )
+                val result = addCriteriaUseCase(criterion)
+                if (result.isSuccess) {
+                    _uiState.update { it.copy(isAddCriteriaDialogOpen = false) }
+                    _events.emit(SettingsEvent.ShowMessage("تمت إضافة معيار التقييم بنجاح"))
+                } else {
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                result.exceptionOrNull(),
+                                "فشل إضافة المعيار، يرجى المحاولة لاحقاً"
+                            )
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingCriteria = false) }
             }
         }
     }
@@ -280,27 +307,43 @@ class SettingsViewModel(
 
     fun onDeleteCriteriaConfirmed() {
         val target = _uiState.value.pendingDeleteCriteria ?: return
-        _uiState.update { it.copy(pendingDeleteCriteria = null) }
-        archiveOrDeleteCriteria(target.id)
+        archiveOrDeleteCriteria(target.id) {
+            _uiState.update { it.copy(pendingDeleteCriteria = null) }
+        }
     }
 
     fun onDeleteCriteriaDismissed() {
+        if (_uiState.value.isDeletingCriteria) return
         _uiState.update { it.copy(pendingDeleteCriteria = null) }
     }
 
-    fun archiveOrDeleteCriteria(criterionId: String) {
-        viewModelScope.launch {
-            val result = archiveCriteriaUseCase(criterionId)
-            if (result.isSuccess) {
-                _events.emit(SettingsEvent.ShowMessage("تم حذف المعيار بنجاح"))
-            } else {
-                // محاولة الحذف النهائي إن لم يكن للأرشفة
-                val delResult = deleteCriteriaUseCase(criterionId)
-                if (delResult.isSuccess) {
-                    _events.emit(SettingsEvent.ShowMessage("تم حذف المعيار نهائياً"))
+    fun archiveOrDeleteCriteria(criterionId: String, onFinished: () -> Unit = {}) {
+        viewModelScope.launchGuarded(actionGuard, "delete_criteria_$criterionId") {
+            _uiState.update { it.copy(isDeletingCriteria = true) }
+            try {
+                val result = archiveCriteriaUseCase(criterionId)
+                if (result.isSuccess) {
+                    _events.emit(SettingsEvent.ShowMessage("تم حذف المعيار بنجاح"))
+                    onFinished()
                 } else {
-                    _events.emit(SettingsEvent.ShowMessage("فشل حذف المعيار"))
+                    // محاولة الحذف النهائي إن لم يكن للأرشفة
+                    val delResult = deleteCriteriaUseCase(criterionId)
+                    if (delResult.isSuccess) {
+                        _events.emit(SettingsEvent.ShowMessage("تم حذف المعيار نهائياً"))
+                        onFinished()
+                    } else {
+                        _events.emit(
+                            SettingsEvent.ShowMessage(
+                                UserErrorMapper.toArabic(
+                                    delResult.exceptionOrNull(),
+                                    "فشل حذف المعيار"
+                                )
+                            )
+                        )
+                    }
                 }
+            } finally {
+                _uiState.update { it.copy(isDeletingCriteria = false) }
             }
         }
     }
@@ -356,25 +399,35 @@ class SettingsViewModel(
             }
             return
         }
-        val current = _uiState.value
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "save_finance") {
+            val current = _uiState.value
             _uiState.update { it.copy(isSavingFinance = true) }
-            val newSettings = FinanceSettings(
-                presentAmount = current.presentAmount.toIntOrNull() ?: 20,
-                lateAmount = current.lateAmount.toIntOrNull() ?: 30,
-                veryLateAmount = current.veryLateAmount.toIntOrNull() ?: 40,
-                absentExcusedAmount = current.absentExcusedAmount.toIntOrNull() ?: 20,
-                absentUnexcusedAmount = current.absentUnexcusedAmount.toIntOrNull() ?: 50,
-                openingBalance = current.openingBalance.toIntOrNull() ?: 0,
-                currency = "دج",
-                updatedAt = System.currentTimeMillis()
-            )
-            val result = financeRepository.updateSettings(newSettings)
-            _uiState.update { it.copy(isSavingFinance = false) }
-            if (result.isSuccess) {
-                _events.emit(SettingsEvent.ShowMessage("تم حفظ إعدادات المالية"))
-            } else {
-                _events.emit(SettingsEvent.ShowMessage("فشل حفظ إعدادات المالية، يرجى المحاولة لاحقاً"))
+            try {
+                val newSettings = FinanceSettings(
+                    presentAmount = current.presentAmount.toIntOrNull() ?: 20,
+                    lateAmount = current.lateAmount.toIntOrNull() ?: 30,
+                    veryLateAmount = current.veryLateAmount.toIntOrNull() ?: 40,
+                    absentExcusedAmount = current.absentExcusedAmount.toIntOrNull() ?: 20,
+                    absentUnexcusedAmount = current.absentUnexcusedAmount.toIntOrNull() ?: 50,
+                    openingBalance = current.openingBalance.toIntOrNull() ?: 0,
+                    currency = "دج",
+                    updatedAt = System.currentTimeMillis()
+                )
+                val result = financeRepository.updateSettings(newSettings)
+                if (result.isSuccess) {
+                    _events.emit(SettingsEvent.ShowMessage("تم حفظ إعدادات المالية"))
+                } else {
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                result.exceptionOrNull(),
+                                "فشل حفظ إعدادات المالية، يرجى المحاولة لاحقاً"
+                            )
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingFinance = false) }
             }
         }
     }
@@ -390,6 +443,7 @@ class SettingsViewModel(
     }
 
     fun onDismissCleanOrphanedDialog() {
+        if (_uiState.value.isCleaningOrphanedRecords) return
         _uiState.update { it.copy(isCleanOrphanedDialogOpen = false) }
     }
 
@@ -401,23 +455,37 @@ class SettingsViewModel(
             }
             return
         }
-        _uiState.update { it.copy(isCleanOrphanedDialogOpen = false, isCleaningOrphanedRecords = true) }
-        viewModelScope.launch {
-            val result = financeRepository.cleanupOrphanedRecords()
-            _uiState.update { it.copy(isCleaningOrphanedRecords = false) }
-            result.onSuccess { count ->
-                _events.emit(SettingsEvent.ShowMessage("تم حذف $count سجل معلق"))
-            }.onFailure { e ->
-                _events.emit(SettingsEvent.ShowMessage("فشل تنظيف السجلات المعلقة: ${e.message ?: "خطأ غير معروف"}"))
+        viewModelScope.launchGuarded(actionGuard, "clean_orphaned") {
+            _uiState.update { it.copy(isCleaningOrphanedRecords = true) }
+            try {
+                val result = financeRepository.cleanupOrphanedRecords()
+                result.onSuccess { count ->
+                    _uiState.update { it.copy(isCleanOrphanedDialogOpen = false) }
+                    _events.emit(SettingsEvent.ShowMessage("تم حذف $count سجل معلق"))
+                }.onFailure { e ->
+                    _uiState.update { it.copy(isCleanOrphanedDialogOpen = false) }
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                e,
+                                "فشل تنظيف السجلات المعلقة، يرجى المحاولة لاحقاً"
+                            )
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isCleaningOrphanedRecords = false) }
             }
         }
     }
 
     fun onDismissDeleteAccountDialog() {
+        if (_uiState.value.isDeletingAccount) return
         _uiState.update { it.copy(showDeleteAccountDialog = false) }
     }
 
     fun onDismissTransferLeadershipDialog() {
+        if (_uiState.value.isDeletingAccount) return
         _uiState.update { it.copy(showTransferLeadershipDialog = false) }
     }
 
@@ -430,35 +498,46 @@ class SettingsViewModel(
             return
         }
 
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "prepare_delete_account") {
             _uiState.update { it.copy(isLoading = true) }
-            val leader = authRepository.getCurrentLeader()
-            _uiState.update { it.copy(isLoading = false) }
-
-            if (leader?.isMainLeader == true) {
-                _uiState.update { it.copy(isLoading = true) }
-                val allLeadersResult = authRepository.getAllLeaders(currentUser.uid)
-                _uiState.update { it.copy(isLoading = false) }
-                val leaders = allLeadersResult.getOrDefault(emptyList())
-                if (leaders.isEmpty()) {
-                    _events.emit(SettingsEvent.ShowMessage("يجب أن ينضم قائد آخر أولاً لتتمكن من نقل الرئاسة."))
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            availableLeadersForTransfer = leaders,
-                            showTransferLeadershipDialog = true
+            try {
+                val leader = authRepository.getCurrentLeader()
+                if (leader?.isMainLeader == true) {
+                    val allLeadersResult = authRepository.getAllLeaders(currentUser.uid)
+                    if (allLeadersResult.isFailure) {
+                        _events.emit(
+                            SettingsEvent.ShowMessage(
+                                UserErrorMapper.toArabic(
+                                    allLeadersResult.exceptionOrNull(),
+                                    "تعذر تحميل قائمة القادة"
+                                )
+                            )
                         )
+                        return@launchGuarded
                     }
+                    val leaders = allLeadersResult.getOrDefault(emptyList())
+                    if (leaders.isEmpty()) {
+                        _events.emit(SettingsEvent.ShowMessage("يجب أن ينضم قائد آخر أولاً لتتمكن من نقل الرئاسة."))
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                availableLeadersForTransfer = leaders,
+                                showTransferLeadershipDialog = true
+                            )
+                        }
+                    }
+                } else {
+                    _uiState.update { it.copy(showDeleteAccountDialog = true) }
                 }
-            } else {
-                _uiState.update { it.copy(showDeleteAccountDialog = true) }
+            } finally {
+                _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
     fun onConfirmDelete(newLeaderId: String? = null) {
         val currentUser = authRepository.currentUser ?: return
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "delete_account") {
             _uiState.update {
                 it.copy(
                     isDeletingAccount = true,
@@ -466,29 +545,34 @@ class SettingsViewModel(
                     showTransferLeadershipDialog = false
                 )
             }
-
-            if (newLeaderId != null) {
-                val updateResult = authRepository.updateMainLeader(newLeaderId)
-                if (updateResult.isFailure) {
-                    _uiState.update { it.copy(isDeletingAccount = false) }
-                    _events.emit(
-                        SettingsEvent.ShowMessage(
-                            updateResult.exceptionOrNull()?.message ?: "فشل نقل الرئاسة"
+            try {
+                if (newLeaderId != null) {
+                    val updateResult = authRepository.updateMainLeader(newLeaderId)
+                    if (updateResult.isFailure) {
+                        _events.emit(
+                            SettingsEvent.ShowMessage(
+                                UserErrorMapper.toArabic(
+                                    updateResult.exceptionOrNull(),
+                                    "فشل نقل الرئاسة"
+                                )
+                            )
                         )
-                    )
-                    return@launch
+                        return@launchGuarded
+                    }
                 }
-            }
 
-            val deleteResult = authRepository.deleteAccount(currentUser)
-            _uiState.update { it.copy(isDeletingAccount = false) }
-
-            deleteResult.onSuccess {
-                _events.emit(SettingsEvent.AccountDeleted("تم حذف الحساب بنجاح"))
-            }.onFailure { e ->
-                val errorMsg = e.message?.takeIf { it.isNotBlank() }
-                    ?: "يرجى تسجيل الخروج والدخول مرة أخرى قبل الحذف."
-                _events.emit(SettingsEvent.ShowMessage(errorMsg))
+                val deleteResult = authRepository.deleteAccount(currentUser)
+                deleteResult.onSuccess {
+                    _events.emit(SettingsEvent.AccountDeleted("تم حذف الحساب بنجاح"))
+                }.onFailure { e ->
+                    val errorMsg = UserErrorMapper.toArabic(
+                        e,
+                        "يرجى تسجيل الخروج والدخول مرة أخرى قبل الحذف."
+                    )
+                    _events.emit(SettingsEvent.ShowMessage(errorMsg))
+                }
+            } finally {
+                _uiState.update { it.copy(isDeletingAccount = false) }
             }
         }
     }
@@ -525,28 +609,56 @@ class SettingsViewModel(
 
     fun updateCustomTerms(newTerms: CustomTerms, context: Context? = null) {
         if (!_isMainLeader.value) return
-        viewModelScope.launch {
-            val result = termsRepository.updateTerms(newTerms)
-            if (result.isSuccess) {
-                context?.let { LocalSettingsCache.saveTerms(it, newTerms) }
-                _events.emit(SettingsEvent.ShowMessage("تم حفظ الكلمات بنجاح"))
-            } else {
-                _events.emit(SettingsEvent.ShowMessage("فشل حفظ الكلمات، يرجى المحاولة لاحقاً"))
+        viewModelScope.launchGuarded(actionGuard, "save_terms") {
+            _uiState.update { it.copy(isSavingTerms = true) }
+            try {
+                val result = termsRepository.updateTerms(newTerms)
+                if (result.isSuccess) {
+                    context?.let { LocalSettingsCache.saveTerms(it, newTerms) }
+                    _events.emit(SettingsEvent.ShowMessage("تم حفظ الكلمات بنجاح"))
+                } else {
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                result.exceptionOrNull(),
+                                "فشل حفظ الكلمات، يرجى المحاولة لاحقاً"
+                            )
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingTerms = false) }
             }
         }
     }
 
-    fun resetToDefault(context: Context? = null) {
-        if (!_isMainLeader.value) return
-        val defaultTerms = CustomTerms()
-        _currentTerms.value = defaultTerms
-        viewModelScope.launch {
-            val result = termsRepository.updateTerms(defaultTerms)
-            if (result.isSuccess) {
-                context?.let { LocalSettingsCache.saveTerms(it, defaultTerms) }
-                _events.emit(SettingsEvent.ShowMessage("تمت إعادة الكلمات الافتراضية بنجاح"))
-            } else {
-                _events.emit(SettingsEvent.ShowMessage("فشل إعادة الكلمات الافتراضية، يرجى المحاولة لاحقاً"))
+    fun resetToDefault(context: Context? = null, onFinished: () -> Unit = {}) {
+        if (!_isMainLeader.value) {
+            onFinished()
+            return
+        }
+        viewModelScope.launchGuarded(actionGuard, "save_terms") {
+            _uiState.update { it.copy(isSavingTerms = true) }
+            try {
+                val defaultTerms = CustomTerms()
+                val result = termsRepository.updateTerms(defaultTerms)
+                if (result.isSuccess) {
+                    _currentTerms.value = defaultTerms
+                    context?.let { LocalSettingsCache.saveTerms(it, defaultTerms) }
+                    _events.emit(SettingsEvent.ShowMessage("تمت إعادة الكلمات الافتراضية بنجاح"))
+                    onFinished()
+                } else {
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                result.exceptionOrNull(),
+                                "فشل إعادة الكلمات الافتراضية، يرجى المحاولة لاحقاً"
+                            )
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingTerms = false) }
             }
         }
     }
@@ -558,21 +670,25 @@ class SettingsViewModel(
             }
             return
         }
-        if (_uiState.value.isRecalculatingAttendance) return
-
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "recalc_attendance") {
             _uiState.update { it.copy(isRecalculatingAttendance = true) }
-            val result = activityRepository.recalculateAllAttendanceFlags()
-            _uiState.update { it.copy(isRecalculatingAttendance = false) }
-            result.onSuccess { report ->
-                val message = "تم فحص ${report.activitiesChecked} نشاط، تصحيح ${report.flagsFixed} علم حضور، وتصحيح ${report.attendanceDatesFixed} تاريخ حضور"
-                _events.emit(SettingsEvent.ShowMessage(message))
-            }.onFailure { e ->
-                _events.emit(
-                    SettingsEvent.ShowMessage(
-                        e.message ?: "فشل صيانة بيانات الحضور: تتطلب العملية اتصالاً مستقراً بالإنترنت، ويمكنك إعادة المحاولة بأمان."
+            try {
+                val result = activityRepository.recalculateAllAttendanceFlags()
+                result.onSuccess { report ->
+                    val message = "تم فحص ${report.activitiesChecked} نشاط، تصحيح ${report.flagsFixed} علم حضور، وتصحيح ${report.attendanceDatesFixed} تاريخ حضور"
+                    _events.emit(SettingsEvent.ShowMessage(message))
+                }.onFailure { e ->
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                e,
+                                "فشل صيانة بيانات الحضور: تتطلب العملية اتصالاً مستقراً بالإنترنت، ويمكنك إعادة المحاولة بأمان."
+                            )
+                        )
                     )
-                )
+                }
+            } finally {
+                _uiState.update { it.copy(isRecalculatingAttendance = false) }
             }
         }
     }
@@ -584,20 +700,24 @@ class SettingsViewModel(
             }
             return
         }
-        if (_uiState.value.isReconcilingFinance) return
-
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(actionGuard, "reconcile_finance") {
             _uiState.update { it.copy(isReconcilingFinance = true) }
-            val result = financeRepository.reconcileFinancialBalances()
-            _uiState.update { it.copy(isReconcilingFinance = false) }
-            result.onSuccess { report ->
-                _uiState.update { it.copy(financeMaintenanceReport = report) }
-            }.onFailure { e ->
-                _events.emit(
-                    SettingsEvent.ShowMessage(
-                        e.message ?: "فشل فحص وتصحيح الأرصدة المالية: تتطلب هذه العملية اتصالاً مستقراً بالإنترنت، ويمكنك إعادة المحاولة بأمان."
+            try {
+                val result = financeRepository.reconcileFinancialBalances()
+                result.onSuccess { report ->
+                    _uiState.update { it.copy(financeMaintenanceReport = report) }
+                }.onFailure { e ->
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                e,
+                                "فشل فحص وتصحيح الأرصدة المالية: تتطلب هذه العملية اتصالاً مستقراً بالإنترنت، ويمكنك إعادة المحاولة بأمان."
+                            )
+                        )
                     )
-                )
+                }
+            } finally {
+                _uiState.update { it.copy(isReconcilingFinance = false) }
             }
         }
     }

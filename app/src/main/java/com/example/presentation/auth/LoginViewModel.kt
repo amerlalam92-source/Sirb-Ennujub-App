@@ -10,6 +10,8 @@ import com.example.R
 import com.example.data.settings.LocalSettingsCache
 import com.example.domain.auth.AuthRepository
 import com.example.domain.settings.BrandingRepository
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.launchGuarded
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,7 @@ class LoginViewModel(
 ) : ViewModel() {
 
     private val appContext: Context? = context?.applicationContext
+    private val authGuard = InFlightGuard()
 
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
@@ -149,6 +152,8 @@ class LoginViewModel(
             return
         }
 
+        if (authGuard.isInFlight("auth")) return
+
         // بدء تسجيل الدخول في الخلفية
         _uiState.update {
             it.copy(
@@ -157,65 +162,78 @@ class LoginViewModel(
             )
         }
 
-        viewModelScope.launch {
-            val result = authRepository.login(email, password)
-            result.fold(
-                onSuccess = {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isLoginSuccess = true
-                        )
-                    }
-                },
-                onFailure = { exception ->
-                    val errorRes = when (exception) {
-                        is FirebaseAuthInvalidUserException,
-                        is FirebaseAuthInvalidCredentialsException -> {
-                            R.string.error_invalid_credentials
+        val job = viewModelScope.launchGuarded(authGuard, key = "auth") {
+            try {
+                val result = authRepository.login(email, password)
+                result.fold(
+                    onSuccess = {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isLoginSuccess = true
+                            )
                         }
-                        else -> {
-                            R.string.error_login_network
+                    },
+                    onFailure = { exception ->
+                        val errorRes = when (exception) {
+                            is FirebaseAuthInvalidUserException,
+                            is FirebaseAuthInvalidCredentialsException -> {
+                                R.string.error_invalid_credentials
+                            }
+                            else -> {
+                                R.string.error_login_network
+                            }
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                generalErrorRes = errorRes
+                            )
                         }
                     }
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            generalErrorRes = errorRes
-                        )
-                    }
-                }
-            )
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _uiState.update { it.copy(isLoading = false) }
+                throw e
+            }
+        }
+        if (job == null) {
+            _uiState.update { it.copy(isLoading = false) }
         }
     }
 
     // تسجيل الدخول باستخدام حساب Google عبر Credential Manager
     fun signInWithGoogle(activity: android.app.Activity) {
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(authGuard, key = "auth") {
             _uiState.update { it.copy(isLoading = true, generalErrorRes = null) }
-            val tokenResult = googleSignInHelper.getGoogleIdToken(activity)
-            tokenResult.fold(
-                onSuccess = { idToken ->
-                    val authResult = authRepository.signInWithGoogle(idToken)
-                    authResult.fold(
-                        onSuccess = {
-                            _uiState.update {
-                                it.copy(isLoading = false, isLoginSuccess = true)
+            try {
+                val tokenResult = googleSignInHelper.getGoogleIdToken(activity)
+                tokenResult.fold(
+                    onSuccess = { idToken ->
+                        val authResult = authRepository.signInWithGoogle(idToken)
+                        authResult.fold(
+                            onSuccess = {
+                                _uiState.update {
+                                    it.copy(isLoading = false, isLoginSuccess = true)
+                                }
+                            },
+                            onFailure = { e ->
+                                _uiState.update {
+                                    it.copy(isLoading = false, generalErrorRes = mapGoogleError(e))
+                                }
                             }
-                        },
-                        onFailure = { e ->
-                            _uiState.update {
-                                it.copy(isLoading = false, generalErrorRes = mapGoogleError(e))
-                            }
+                        )
+                    },
+                    onFailure = { e ->
+                        _uiState.update {
+                            it.copy(isLoading = false, generalErrorRes = mapGoogleError(e))
                         }
-                    )
-                },
-                onFailure = { e ->
-                    _uiState.update {
-                        it.copy(isLoading = false, generalErrorRes = mapGoogleError(e))
                     }
-                }
-            )
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _uiState.update { it.copy(isLoading = false) }
+                throw e
+            }
         }
     }
 

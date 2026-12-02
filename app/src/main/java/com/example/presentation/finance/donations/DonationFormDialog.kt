@@ -76,13 +76,17 @@ fun DonationFormDialog(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = formState.date)
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = AppTimeZone.toPickerMillis(formState.date)
+        )
         AppDatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        datePickerState.selectedDateMillis?.let { onDateChange(it) }
+                        datePickerState.selectedDateMillis?.let {
+                            onDateChange(AppTimeZone.fromPickerMillis(it, keepTimeOfDayFrom = formState.date))
+                        }
                         showDatePicker = false
                     }
                 ) {

@@ -21,11 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -442,7 +441,7 @@ fun FinanceHomeScreen(
                     FinanceFeatureCard(
                         title = stringResource(id = R.string.finance_feature_expenses),
                         subtitle = monthlyExpensesFormatted,
-                        icon = Icons.Default.TrendingDown,
+                        icon = Icons.AutoMirrored.Filled.TrendingDown,
                         iconContainerColor = MaterialTheme.colorScheme.errorContainer,
                         iconContentColor = MaterialTheme.colorScheme.onErrorContainer,
                         onClick = onNavigateToExpenses,

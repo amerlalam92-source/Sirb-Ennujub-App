@@ -5,10 +5,14 @@ import com.example.data.common.singleShotResultCallback
 import com.example.data.log.ActivityLogDataSource
 import com.example.domain.auth.AuthRepository
 import com.example.domain.scout.Scout
+import com.example.domain.scout.ScoutDeletionPolicy
 import com.example.domain.scout.ScoutRepository
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.tasks.await
 
 /**
  * تنفيذ مستودع الأشبال (Data Layer Implementation)
@@ -17,7 +21,8 @@ import kotlinx.coroutines.flow.first
 class ScoutRepositoryImpl(
     private val dataSource: ScoutFirestoreDataSource,
     private val activityLogDataSource: ActivityLogDataSource,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val firestore: FirebaseFirestore? = null
 ) : ScoutRepository {
 
     private val currentUserId: String
@@ -149,6 +154,58 @@ class ScoutRepositoryImpl(
     }
 
     override suspend fun deleteScout(id: String): Result<Unit> {
+        if (firestore != null) {
+            val summary = try {
+                val hasSubscriptions = !firestore.collection("finance_subscriptions")
+                    .whereEqualTo("scoutId", id)
+                    .limit(1)
+                    .get(Source.SERVER)
+                    .await()
+                    .isEmpty
+                val hasTransactions = !firestore.collection("finance_transactions")
+                    .whereEqualTo("scoutId", id)
+                    .limit(1)
+                    .get(Source.SERVER)
+                    .await()
+                    .isEmpty
+                val hasEvaluations = !firestore.collection("evaluations")
+                    .whereEqualTo("scoutId", id)
+                    .limit(1)
+                    .get(Source.SERVER)
+                    .await()
+                    .isEmpty
+                val hasQuranEnrollment = !firestore.collection("scout_quran_enrollment")
+                    .whereEqualTo("scoutId", id)
+                    .limit(1)
+                    .get(Source.SERVER)
+                    .await()
+                    .isEmpty
+                val hasAttendance = !firestore.collectionGroup("attendance")
+                    .whereEqualTo("scoutId", id)
+                    .limit(1)
+                    .get(Source.SERVER)
+                    .await()
+                    .isEmpty
+
+                ScoutDeletionPolicy.LinkedRecordsSummary(
+                    hasSubscriptions = hasSubscriptions,
+                    hasTransactions = hasTransactions,
+                    hasEvaluations = hasEvaluations,
+                    hasQuranEnrollment = hasQuranEnrollment,
+                    hasAttendance = hasAttendance
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return Result.failure(ScoutDeletionPolicy.serverCheckFailure(e))
+            }
+
+            val validation = ScoutDeletionPolicy.validateCanDelete(summary)
+            if (validation.isFailure) {
+                return validation
+            }
+        }
+
         val scout = dataSource.getScoutById(id)
         val currentUnitId = scout?.unitId ?: authRepository.getCurrentLeader()?.unitId
         val result = dataSource.deleteScout(id)

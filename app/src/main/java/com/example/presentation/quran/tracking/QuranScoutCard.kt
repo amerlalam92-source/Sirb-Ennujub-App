@@ -23,13 +23,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HowToReg
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.School
@@ -128,7 +128,7 @@ fun QuranScoutCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (enrollment != null) Icons.Default.MenuBook else Icons.Default.Person,
+                        imageVector = if (enrollment != null) Icons.AutoMirrored.Filled.MenuBook else Icons.Default.Person,
                         contentDescription = null,
                         tint = if (enrollment != null) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,

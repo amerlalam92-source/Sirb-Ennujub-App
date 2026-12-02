@@ -419,7 +419,7 @@
     <string name="scout_info_section_additional">معلومات إضافية</string>
     <string name="scout_info_section_notes">ملاحظات</string>
     <string name="confirm_archive_scout_body_format">هل أنت متأكد من أرشفة الشبل %1$s؟ سيختفي من القائمة النشطة.</string>
-    <string name="confirm_delete_scout_body_format">هل أنت متأكد من حذف الشبل %1$s؟ لا يمكن التراجع عن هذه العملية.</string>
+    <string name="confirm_delete_scout_body_format">هل أنت متأكد من حذف الشبل %1$s؟ لا يمكن التراجع عن هذه العملية.\n\nتنبيه: يُنصح باستخدام خيار الأرشفة بدلاً من الحذف للحفاظ على السجلات التاريخية، ولن يُسمح بالحذف النهائي إذا وُجدت سجلات مرتبطة به.</string>
     <string name="dialog_archive_scout_title">أرشفة الشبل</string>
     <string name="dialog_delete_scout_title">حذف الشبل</string>
     <string name="action_unarchive_scout">إلغاء أرشفة الشبل</string>

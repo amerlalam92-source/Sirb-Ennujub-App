@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.quran.ScoutQuranEnrollment
@@ -221,7 +222,8 @@ fun QuranScoutsTrackingContent(
                         scout = scout,
                         existingEnrollment = null,
                         availableSchools = state.activeSchools,
-                        onDismiss = { enrollingScout = null },
+                        isSaving = state.isSaving,
+                        onDismiss = { if (!state.isSaving) enrollingScout = null },
                         onSave = { school, parts, memoNote, days, periods, notes ->
                             viewModel.saveEnrollment(
                                 scoutId = scout.id,
@@ -244,7 +246,8 @@ fun QuranScoutsTrackingContent(
                         scout = scout,
                         existingEnrollment = enrollment,
                         availableSchools = state.activeSchools,
-                        onDismiss = { editingScoutEnrollment = null },
+                        isSaving = state.isSaving,
+                        onDismiss = { if (!state.isSaving) editingScoutEnrollment = null },
                         onSave = { school, parts, memoNote, days, periods, notes ->
                             viewModel.saveEnrollment(
                                 scoutId = scout.id,
@@ -263,8 +266,13 @@ fun QuranScoutsTrackingContent(
 
                 // حوار تأكيد إلغاء التسجيل
                 enrollmentToDelete?.let { (scout, _) ->
+                    val isDeleting = state.isDeleting
                     AppAlertDialog(
-                        onDismissRequest = { enrollmentToDelete = null },
+                        onDismissRequest = { if (!isDeleting) enrollmentToDelete = null },
+                        properties = DialogProperties(
+                            dismissOnBackPress = !isDeleting,
+                            dismissOnClickOutside = !isDeleting
+                        ),
                         icon = {
                             Icon(
                                 imageVector = Icons.Default.Warning,
@@ -286,21 +294,32 @@ fun QuranScoutsTrackingContent(
                         confirmButton = {
                             Button(
                                 onClick = {
-                                    val id = scout.id
-                                    enrollmentToDelete = null
-                                    viewModel.deleteEnrollment(id)
+                                    viewModel.deleteEnrollment(
+                                        scoutId = scout.id,
+                                        onFinished = { enrollmentToDelete = null }
+                                    )
                                 },
+                                enabled = !isDeleting,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error
                                 ),
                                 modifier = Modifier.testTag("confirm_delete_enrollment_button")
                             ) {
-                                Text(stringResource(R.string.delete_action))
+                                if (isDeleting) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onError
+                                    )
+                                } else {
+                                    Text(stringResource(R.string.delete_action))
+                                }
                             }
                         },
                         dismissButton = {
                             TextButton(
                                 onClick = { enrollmentToDelete = null },
+                                enabled = !isDeleting,
                                 modifier = Modifier.testTag("cancel_delete_enrollment_button")
                             ) {
                                 Text(stringResource(R.string.quran_schools_cancel))

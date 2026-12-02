@@ -20,6 +20,9 @@ import com.example.domain.scout.usecases.ArchiveScoutUseCase
 import com.example.domain.scout.usecases.DeleteScoutUseCase
 import com.example.domain.scout.usecases.UpdateScoutUseCase
 import com.example.domain.progress.BadgeLevel
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import java.text.Collator
 import java.util.Calendar
 import java.util.Locale
@@ -104,6 +107,11 @@ class ScoutViewModel(
 
     private val _inProgressBadgesByScout = MutableStateFlow<Map<String, Set<BadgeLevel>>>(emptyMap())
     val inProgressBadgesByScout: StateFlow<Map<String, Set<BadgeLevel>>> = _inProgressBadgesByScout.asStateFlow()
+
+    private val inFlightGuard = InFlightGuard()
+
+    private val _isActionBusy = MutableStateFlow(false)
+    val isActionBusy: StateFlow<Boolean> = _isActionBusy.asStateFlow()
 
     private val _isMainLeader = MutableStateFlow(false)
     val isMainLeader: StateFlow<Boolean> = _isMainLeader.asStateFlow()
@@ -277,7 +285,9 @@ class ScoutViewModel(
                     _detailUiState.value = ScoutDetailUiState.Error("تعذر العثور على بيانات الشبل")
                 }
             } catch (e: Exception) {
-                _detailUiState.value = ScoutDetailUiState.Error(e.localizedMessage ?: "حدث خطأ أثناء تحميل بيانات الشبل")
+                _detailUiState.value = ScoutDetailUiState.Error(
+                    UserErrorMapper.toArabic(e, "حدث خطأ أثناء تحميل بيانات الشبل")
+                )
             }
         }
         if (computeScoutStatisticsUseCase != null) {
@@ -617,53 +627,63 @@ class ScoutViewModel(
             return
         }
 
+        if (inFlightGuard.isInFlight("saveScout")) return
+
         _formUiState.update { it.copy(isSaving = true, generalError = null) }
 
         val cleanedAdditional = state.additionalPhones
             .map { it.trim().replace("+", "").replace("-", "").replace(" ", "") }
             .filter { it.isNotBlank() }
 
-        viewModelScope.launch {
-            val scoutToSave = Scout(
-                id = state.id,
-                name = name,
-                surname = surname,
-                birthDate = birthDate,
-                guardianName = state.guardianName.trim(),
-                guardianPhone = phone,
-                additionalPhones = cleanedAdditional,
-                guardianRelation = relation,
-                address = state.address.trim(),
-                school = state.school.trim(),
-                joinYear = joinYear,
-                status = state.status,
-                notes = state.notes.trim()
-            )
+        val job = viewModelScope.launchGuarded(inFlightGuard, key = "saveScout") {
+            try {
+                val scoutToSave = Scout(
+                    id = state.id,
+                    name = name,
+                    surname = surname,
+                    birthDate = birthDate,
+                    guardianName = state.guardianName.trim(),
+                    guardianPhone = phone,
+                    additionalPhones = cleanedAdditional,
+                    guardianRelation = relation,
+                    address = state.address.trim(),
+                    school = state.school.trim(),
+                    joinYear = joinYear,
+                    status = state.status,
+                    notes = state.notes.trim()
+                )
 
-            val result = if (state.id.isBlank()) {
-                addScoutUseCase(scoutToSave).map { }
-            } else {
-                updateScoutUseCase(scoutToSave)
-            }
-
-            result.fold(
-                onSuccess = {
-                    _formUiState.update { it.copy(isSaving = false, isSavedSuccess = true) }
-                },
-                onFailure = { error ->
-                    val errorMsg = if (error is DuplicateScoutException) {
-                        "هذا الشبل مسجّل بالفعل: ${error.existingFullName}"
-                    } else {
-                        error.localizedMessage ?: "حدث خطأ أثناء حفظ البيانات"
-                    }
-                    _formUiState.update {
-                        it.copy(
-                            isSaving = false,
-                            generalError = errorMsg
-                        )
-                    }
+                val result = if (state.id.isBlank()) {
+                    addScoutUseCase(scoutToSave).map { }
+                } else {
+                    updateScoutUseCase(scoutToSave)
                 }
-            )
+
+                result.fold(
+                    onSuccess = {
+                        _formUiState.update { it.copy(isSaving = false, isSavedSuccess = true) }
+                    },
+                    onFailure = { error ->
+                        val errorMsg = if (error is DuplicateScoutException) {
+                            "هذا الشبل مسجّل بالفعل: ${error.existingFullName}"
+                        } else {
+                            UserErrorMapper.toArabic(error, "حدث خطأ أثناء حفظ البيانات")
+                        }
+                        _formUiState.update {
+                            it.copy(
+                                isSaving = false,
+                                generalError = errorMsg
+                            )
+                        }
+                    }
+                )
+            } catch (e: CancellationException) {
+                _formUiState.update { it.copy(isSaving = false) }
+                throw e
+            }
+        }
+        if (job == null) {
+            _formUiState.update { it.copy(isSaving = false) }
         }
     }
 
@@ -675,9 +695,21 @@ class ScoutViewModel(
      * أرشفة شبل
      */
     fun archiveScout(id: String, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
-            archiveScoutUseCase(id)
-            onComplete()
+        viewModelScope.launchGuarded(inFlightGuard, key = "scoutLifecycle:$id") {
+            _isActionBusy.value = true
+            try {
+                val result = archiveScoutUseCase(id)
+                if (result.isSuccess) {
+                    onComplete()
+                } else {
+                    _progressMessage.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر أرشفة الشبل"
+                    )
+                }
+            } finally {
+                _isActionBusy.value = false
+            }
         }
     }
 
@@ -685,24 +717,53 @@ class ScoutViewModel(
      * إلغاء أرشفة شبل وإعادته للحالة النشطة
      */
     fun unarchiveScout(id: String, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
-            val scout = repository.getScoutById(id)
-            if (scout != null) {
-                updateScoutUseCase(scout.copy(status = Scout.STATUS_ACTIVE))
+        viewModelScope.launchGuarded(inFlightGuard, key = "scoutLifecycle:$id") {
+            _isActionBusy.value = true
+            try {
+                val scout = repository.getScoutById(id)
+                if (scout != null) {
+                    val result = updateScoutUseCase(scout.copy(status = Scout.STATUS_ACTIVE))
+                    if (result.isSuccess) {
+                        onComplete()
+                    } else {
+                        _progressMessage.value = UserErrorMapper.toArabic(
+                            result.exceptionOrNull(),
+                            "تعذر إلغاء أرشفة الشبل"
+                        )
+                    }
+                } else {
+                    _progressMessage.value = "الشبل غير موجود"
+                }
+            } finally {
+                _isActionBusy.value = false
             }
-            onComplete()
         }
     }
 
     /**
      * حذف شبل نهائياً
      */
-    fun deleteScout(id: String, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
-            val result = deleteScoutUseCase(id)
-            if (result.isSuccess) {
-                _detailUiState.value = ScoutDetailUiState.Deleted
-                onComplete()
+    fun deleteScout(
+        id: String,
+        onFinished: () -> Unit = {},
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launchGuarded(inFlightGuard, key = "scoutLifecycle:$id") {
+            _isActionBusy.value = true
+            try {
+                val result = deleteScoutUseCase(id)
+                onFinished()
+                if (result.isSuccess) {
+                    _detailUiState.value = ScoutDetailUiState.Deleted
+                    onComplete()
+                } else {
+                    _progressMessage.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر حذف الشبل"
+                    )
+                }
+            } finally {
+                _isActionBusy.value = false
             }
         }
     }
@@ -714,7 +775,7 @@ class ScoutViewModel(
     fun updateCreditManually(scoutId: String, newBalance: Int) {
         if (!_isMainLeader.value) return
         val sanitizedBalance = newBalance.coerceAtLeast(0)
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(inFlightGuard, key = "credit:$scoutId") {
             val result = repository.updateCreditManually(scoutId, sanitizedBalance)
             if (result.isSuccess) {
                 val currentState = _detailUiState.value
@@ -725,7 +786,10 @@ class ScoutViewModel(
                 }
                 _progressMessage.value = "تم تحديث الرصيد المقدم بنجاح"
             } else {
-                _progressMessage.value = result.exceptionOrNull()?.localizedMessage ?: "فشل تحديث الرصيد المقدم"
+                _progressMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "فشل تحديث الرصيد المقدم"
+                )
             }
         }
     }
@@ -734,12 +798,15 @@ class ScoutViewModel(
         if (!_isMainLeader.value) return
         val financeRepo = financeRepository ?: return
         val sanitizedDebt = newDebtAmount.coerceAtLeast(0)
-        viewModelScope.launch {
+        viewModelScope.launchGuarded(inFlightGuard, key = "subDebt:$subscriptionId") {
             val result = financeRepo.updateSubscriptionDebtManually(subscriptionId, sanitizedDebt)
             if (result.isSuccess) {
                 _progressMessage.value = "تم تحديث دين الاشتراك بنجاح"
             } else {
-                _progressMessage.value = result.exceptionOrNull()?.localizedMessage ?: "فشل تحديث دين الاشتراك"
+                _progressMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "فشل تحديث دين الاشتراك"
+                )
             }
         }
     }
@@ -764,7 +831,10 @@ class ScoutViewModel(
             if (result.isSuccess) {
                 onSuccess(newCompleted)
             } else {
-                _progressMessage.value = result.exceptionOrNull()?.localizedMessage ?: "حدث خطأ أثناء حفظ الإنجاز"
+                _progressMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "حدث خطأ أثناء حفظ الإنجاز"
+                )
             }
         }
     }
@@ -788,7 +858,10 @@ class ScoutViewModel(
             if (result.isSuccess) {
                 onSuccess()
             } else {
-                _progressMessage.value = result.exceptionOrNull()?.localizedMessage ?: "حدث خطأ أثناء منح الشارة"
+                _progressMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "حدث خطأ أثناء منح الشارة"
+                )
             }
         }
     }
@@ -810,7 +883,10 @@ class ScoutViewModel(
             if (result.isSuccess) {
                 onSuccess()
             } else {
-                _progressMessage.value = result.exceptionOrNull()?.localizedMessage ?: "حدث خطأ أثناء سحب الشارة"
+                _progressMessage.value = UserErrorMapper.toArabic(
+                    result.exceptionOrNull(),
+                    "حدث خطأ أثناء سحب الشارة"
+                )
             }
         }
     }

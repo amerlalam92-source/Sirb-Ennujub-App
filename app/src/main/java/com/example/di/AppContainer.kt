@@ -284,7 +284,8 @@ class DefaultAppContainer(
         ScoutRepositoryImpl(
             dataSource = scoutFirestoreDataSource,
             activityLogDataSource = activityLogDataSource,
-            authRepository = authRepository
+            authRepository = authRepository,
+            firestore = firestore
         )
     }
 

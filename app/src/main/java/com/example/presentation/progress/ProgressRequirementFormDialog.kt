@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.example.presentation.common.AppAlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -29,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.domain.progress.ProgressRequirement
 
@@ -38,6 +41,7 @@ import com.example.domain.progress.ProgressRequirement
 @Composable
 fun ProgressRequirementFormDialog(
     initialRequirement: ProgressRequirement? = null,
+    isSaving: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (title: String, description: String, linkedHobbyBadgesCount: Int?) -> Unit
 ) {
@@ -58,7 +62,11 @@ fun ProgressRequirementFormDialog(
     val isCountValid = !isLinkedToCount || (parsedCount != null && parsedCount in 1..50)
 
     AppAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving
+        ),
         title = {
             Text(
                 text = if (initialRequirement == null) {
@@ -79,6 +87,7 @@ fun ProgressRequirementFormDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(id = R.string.progress_requirement_title_label)) },
                     isError = isSubmitted && !isTitleValid,
                     supportingText = {
@@ -98,6 +107,7 @@ fun ProgressRequirementFormDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(id = R.string.progress_requirement_description_label)) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -112,13 +122,14 @@ fun ProgressRequirementFormDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { isLinkedToCount = !isLinkedToCount }
+                        .clickable(enabled = !isSaving) { isLinkedToCount = !isLinkedToCount }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Switch(
                         checked = isLinkedToCount,
                         onCheckedChange = { isLinkedToCount = it },
+                        enabled = !isSaving,
                         modifier = Modifier.testTag("link_hobby_badge_switch")
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -138,6 +149,7 @@ fun ProgressRequirementFormDialog(
                                 countText = input
                             }
                         },
+                        enabled = !isSaving,
                         label = { Text(stringResource(id = R.string.kafaa_link_count_field_label)) },
                         placeholder = { Text(stringResource(id = R.string.kafaa_link_count_hint)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -164,14 +176,23 @@ fun ProgressRequirementFormDialog(
                         onConfirm(title.trim(), description.trim(), finalCount)
                     }
                 },
+                enabled = !isSaving,
                 modifier = Modifier.testTag("save_requirement_button")
             ) {
-                Text(stringResource(id = R.string.action_save))
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(stringResource(id = R.string.action_save))
+                }
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                enabled = !isSaving,
                 modifier = Modifier.testTag("cancel_requirement_button")
             ) {
                 Text(stringResource(id = R.string.cancel_action))

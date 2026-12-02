@@ -63,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.evaluation.CriteriaType
@@ -584,8 +585,13 @@ fun GeneralSettingsScreen(
         // حوار تأكيد حذف معيار تقييم
         val pendingDelete = uiState.pendingDeleteCriteria
         if (pendingDelete != null) {
+            val isDeletingCriteria = uiState.isDeletingCriteria
             AppAlertDialog(
-                onDismissRequest = { viewModel.onDeleteCriteriaDismissed() },
+                onDismissRequest = { if (!isDeletingCriteria) viewModel.onDeleteCriteriaDismissed() },
+                properties = DialogProperties(
+                    dismissOnBackPress = !isDeletingCriteria,
+                    dismissOnClickOutside = !isDeletingCriteria
+                ),
                 title = {
                     Text(
                         text = stringResource(id = R.string.settings_delete_criteria_title),
@@ -601,15 +607,25 @@ fun GeneralSettingsScreen(
                 confirmButton = {
                     TextButton(
                         onClick = { viewModel.onDeleteCriteriaConfirmed() },
+                        enabled = !isDeletingCriteria,
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.testTag("confirm_delete_criteria_button")
                     ) {
-                        Text(stringResource(id = R.string.action_delete))
+                        if (isDeletingCriteria) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text(stringResource(id = R.string.action_delete))
+                        }
                     }
                 },
                 dismissButton = {
                     TextButton(
                         onClick = { viewModel.onDeleteCriteriaDismissed() },
+                        enabled = !isDeletingCriteria,
                         modifier = Modifier.testTag("cancel_delete_criteria_button")
                     ) {
                         Text(stringResource(id = R.string.action_cancel))
@@ -795,6 +811,10 @@ private fun AddCriteriaDialog(
 
     AppAlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving
+        ),
         title = {
             Text(
                 text = stringResource(id = R.string.settings_eval_add),
@@ -809,6 +829,7 @@ private fun AddCriteriaDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    enabled = !isSaving,
                     label = { Text(stringResource(id = R.string.settings_eval_name)) },
                     singleLine = true,
                     modifier = Modifier
@@ -831,7 +852,8 @@ private fun AddCriteriaDialog(
                         listOf(10, 20).forEach { score ->
                             FilterChip(
                                 selected = maxScore == score,
-                                onClick = { maxScore = score },
+                                onClick = { if (!isSaving) maxScore = score },
+                                enabled = !isSaving,
                                 label = { Text("$score نقاط") },
                                 modifier = Modifier.weight(1f)
                             )
@@ -857,13 +879,14 @@ private fun AddCriteriaDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable { selectedType = type }
+                                    .clickable(enabled = !isSaving) { selectedType = type }
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 RadioButton(
                                     selected = selectedType == type,
-                                    onClick = { selectedType = type }
+                                    onClick = { selectedType = type },
+                                    enabled = !isSaving
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(

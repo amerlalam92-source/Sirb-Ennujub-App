@@ -24,8 +24,12 @@ import com.example.domain.attendance.AttendanceRepository
 import com.example.domain.attendance.AttendanceRow
 import com.example.domain.attendance.usecases.GetAttendanceForActivityUseCase
 import com.example.domain.attendance.usecases.GetAttendanceRowsForActivityUseCase
+import com.example.domain.auth.AuthRepository
 import com.example.domain.settings.CustomTerms
 import com.example.domain.settings.TermsRepository
+import com.example.presentation.common.InFlightGuard
+import com.example.presentation.common.UserErrorMapper
+import com.example.presentation.common.launchGuarded
 import java.util.Calendar
 import java.util.LinkedHashMap
 import kotlinx.coroutines.CancellationException
@@ -62,10 +66,31 @@ class ActivityViewModel(
     private val attendanceRepository: AttendanceRepository? = null,
     private val getAttendanceForActivityUseCase: GetAttendanceForActivityUseCase? = null,
     private val getAttendanceRowsForActivityUseCase: GetAttendanceRowsForActivityUseCase? = null,
-    private val termsRepository: TermsRepository? = null
+    private val termsRepository: TermsRepository? = null,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
 
+    private val inFlightGuard = InFlightGuard()
     private var currentTerms = CustomTerms()
+
+    val isMainLeader: StateFlow<Boolean> = (authRepository
+        ?.observeCurrentLeader()
+        ?.map { it?.isMainLeader == true }
+        ?: flowOf(false))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private val _isDeleting = MutableStateFlow(false)
+    val isDeleting: StateFlow<Boolean> = _isDeleting.asStateFlow()
+
+    private val _isActionBusy = MutableStateFlow(false)
+    val isActionBusy: StateFlow<Boolean> = _isActionBusy.asStateFlow()
+
+    private val _actionError = MutableStateFlow<String?>(null)
+    val actionError: StateFlow<String?> = _actionError.asStateFlow()
+
+    fun dismissActionError() {
+        _actionError.value = null
+    }
 
     init {
         termsRepository?.let { repo ->
@@ -438,62 +463,72 @@ class ActivityViewModel(
             return
         }
 
+        if (inFlightGuard.isInFlight("saveActivity")) return
+
         _formUiState.update { it.copy(isSaving = true, generalError = null) }
 
-        viewModelScope.launch {
-            val isMeeting = ActivityType.fromKey(state.type).isMeetingType()
-            val cleanedTopics = if (isMeeting) {
-                state.meetingTopics.map { it.trim() }.filter { it.isNotBlank() }
-            } else {
-                emptyList()
-            }
-
-            val isNonTraining = state.type != ActivityType.TRAINING_MEETING.key
-            val customAmount = if (isNonTraining && state.collectSubscriptions) {
-                state.customSubscriptionAmountInput.toIntOrNull()
-            } else {
-                null
-            }
-
-            val activityToSave = Activity(
-                id = state.id,
-                title = title,
-                type = state.type,
-                startDate = state.startDate,
-                endDate = state.endDate,
-                startTime = state.startTime.trim(),
-                endTime = state.endTime.trim(),
-                location = state.location.trim(),
-                objectives = state.objectives.trim(),
-                tools = state.tools.trim(),
-                responsibleName = state.responsibleName.trim(),
-                status = state.status,
-                notes = state.notes.trim(),
-                meetingTopics = cleanedTopics,
-                finalReport = state.finalReport.trim(),
-                collectSubscriptions = state.collectSubscriptions,
-                customSubscriptionAmount = customAmount
-            )
-
-            val result = if (state.id.isBlank()) {
-                addActivityUseCase(activityToSave).map { }
-            } else {
-                updateActivityUseCase(activityToSave)
-            }
-
-            result.fold(
-                onSuccess = {
-                    _formUiState.update { it.copy(isSaving = false, isSavedSuccess = true) }
-                },
-                onFailure = { error ->
-                    _formUiState.update {
-                        it.copy(
-                            isSaving = false,
-                            generalError = error.localizedMessage ?: "حدث خطأ أثناء حفظ النشاط"
-                        )
-                    }
+        val job = viewModelScope.launchGuarded(inFlightGuard, key = "saveActivity") {
+            try {
+                val isMeeting = ActivityType.fromKey(state.type).isMeetingType()
+                val cleanedTopics = if (isMeeting) {
+                    state.meetingTopics.map { it.trim() }.filter { it.isNotBlank() }
+                } else {
+                    emptyList()
                 }
-            )
+
+                val isNonTraining = state.type != ActivityType.TRAINING_MEETING.key
+                val customAmount = if (isNonTraining && state.collectSubscriptions) {
+                    state.customSubscriptionAmountInput.toIntOrNull()
+                } else {
+                    null
+                }
+
+                val activityToSave = Activity(
+                    id = state.id,
+                    title = title,
+                    type = state.type,
+                    startDate = state.startDate,
+                    endDate = state.endDate,
+                    startTime = state.startTime.trim(),
+                    endTime = state.endTime.trim(),
+                    location = state.location.trim(),
+                    objectives = state.objectives.trim(),
+                    tools = state.tools.trim(),
+                    responsibleName = state.responsibleName.trim(),
+                    status = state.status,
+                    notes = state.notes.trim(),
+                    meetingTopics = cleanedTopics,
+                    finalReport = state.finalReport.trim(),
+                    collectSubscriptions = state.collectSubscriptions,
+                    customSubscriptionAmount = customAmount
+                )
+
+                val result = if (state.id.isBlank()) {
+                    addActivityUseCase(activityToSave).map { }
+                } else {
+                    updateActivityUseCase(activityToSave)
+                }
+
+                result.fold(
+                    onSuccess = {
+                        _formUiState.update { it.copy(isSaving = false, isSavedSuccess = true) }
+                    },
+                    onFailure = { error ->
+                        _formUiState.update {
+                            it.copy(
+                                isSaving = false,
+                                generalError = UserErrorMapper.toArabic(error, "حدث خطأ أثناء حفظ النشاط")
+                            )
+                        }
+                    }
+                )
+            } catch (e: CancellationException) {
+                _formUiState.update { it.copy(isSaving = false) }
+                throw e
+            }
+        }
+        if (job == null) {
+            _formUiState.update { it.copy(isSaving = false) }
         }
     }
 
@@ -505,11 +540,21 @@ class ActivityViewModel(
      * تحديد النشاط كمنجز مع التقرير الأدبي الإلزامي
      */
     fun markAsDoneWithReport(id: String, report: String, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
-            val result = markActivityDoneWithReportUseCase(id, report)
-            if (result.isSuccess) {
-                loadActivityDetail(id)
-                onComplete()
+        viewModelScope.launchGuarded(inFlightGuard, key = "activityAction:$id") {
+            _isActionBusy.value = true
+            try {
+                val result = markActivityDoneWithReportUseCase(id, report)
+                if (result.isSuccess) {
+                    loadActivityDetail(id)
+                    onComplete()
+                } else {
+                    _actionError.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر إنهاء النشاط وحفظ التقرير"
+                    )
+                }
+            } finally {
+                _isActionBusy.value = false
             }
         }
     }
@@ -518,11 +563,21 @@ class ActivityViewModel(
      * تعديل التقرير الأدبي للنشاط المنجز
      */
     fun updateReport(id: String, report: String, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
-            val result = updateActivityReportUseCase(id, report)
-            if (result.isSuccess) {
-                loadActivityDetail(id)
-                onComplete()
+        viewModelScope.launchGuarded(inFlightGuard, key = "activityAction:$id") {
+            _isActionBusy.value = true
+            try {
+                val result = updateActivityReportUseCase(id, report)
+                if (result.isSuccess) {
+                    loadActivityDetail(id)
+                    onComplete()
+                } else {
+                    _actionError.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر تحديث التقرير"
+                    )
+                }
+            } finally {
+                _isActionBusy.value = false
             }
         }
     }
@@ -531,10 +586,20 @@ class ActivityViewModel(
      * إلغاء النشاط
      */
     fun cancelActivity(id: String) {
-        viewModelScope.launch {
-            val result = cancelActivityUseCase(id)
-            if (result.isSuccess) {
-                loadActivityDetail(id)
+        viewModelScope.launchGuarded(inFlightGuard, key = "activityAction:$id") {
+            _isActionBusy.value = true
+            try {
+                val result = cancelActivityUseCase(id)
+                if (result.isSuccess) {
+                    loadActivityDetail(id)
+                } else {
+                    _actionError.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر إلغاء النشاط"
+                    )
+                }
+            } finally {
+                _isActionBusy.value = false
             }
         }
     }
@@ -543,11 +608,25 @@ class ActivityViewModel(
      * حذف النشاط نهائياً
      */
     fun deleteActivity(id: String, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
-            val result = deleteActivityUseCase(id)
-            if (result.isSuccess) {
-                _detailUiState.value = ActivityDetailUiState.Deleted
-                onComplete()
+        viewModelScope.launchGuarded(inFlightGuard, key = "deleteActivity:$id") {
+            if (authRepository != null && authRepository.getCurrentLeader()?.isMainLeader != true) {
+                _actionError.value = "حذف الأنشطة متاح للقائد الرئيسي فقط"
+                return@launchGuarded
+            }
+            _isDeleting.value = true
+            try {
+                val result = deleteActivityUseCase(id)
+                if (result.isSuccess) {
+                    _detailUiState.value = ActivityDetailUiState.Deleted
+                    onComplete()
+                } else {
+                    _actionError.value = UserErrorMapper.toArabic(
+                        result.exceptionOrNull(),
+                        "تعذر حذف النشاط"
+                    )
+                }
+            } finally {
+                _isDeleting.value = false
             }
         }
     }
@@ -612,7 +691,8 @@ class ActivityViewModel(
         private val attendanceRepository: AttendanceRepository? = null,
         private val getAttendanceForActivityUseCase: GetAttendanceForActivityUseCase? = null,
         private val getAttendanceRowsForActivityUseCase: GetAttendanceRowsForActivityUseCase? = null,
-        private val termsRepository: TermsRepository? = null
+        private val termsRepository: TermsRepository? = null,
+        private val authRepository: AuthRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -630,7 +710,8 @@ class ActivityViewModel(
                 attendanceRepository,
                 getAttendanceForActivityUseCase,
                 getAttendanceRowsForActivityUseCase,
-                termsRepository
+                termsRepository,
+                authRepository
             ) as T
         }
     }
