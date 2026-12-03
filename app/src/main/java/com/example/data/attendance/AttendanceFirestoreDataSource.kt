@@ -36,6 +36,20 @@ class AttendanceFirestoreDataSource(
         const val SUBCOLLECTION_ATTENDANCE = "attendance"
         const val COLLECTION_SETTINGS = "settings"
         const val DOC_POINTS_SETTINGS = "attendance_points"
+
+        val ALLOWED_ATTENDANCE_KEYS: Set<String> = setOf(
+            "activityId",
+            "scoutId",
+            "scoutFullName",
+            "status",
+            "points",
+            "activityDate",
+            "unitId",
+            "recordedBy",
+            "recordedByName",
+            "recordedAt",
+            "updatedAt"
+        )
     }
 
     private fun getAttendanceSubcollection(activityId: String) =
@@ -297,12 +311,12 @@ class AttendanceFirestoreDataSource(
         }
     }
 
-    private fun mapAttendanceToMap(attendance: Attendance): Map<String, Any?> {
+    internal fun mapAttendanceToMap(attendance: Attendance): Map<String, Any?> {
         return hashMapOf(
             "activityId" to attendance.activityId,
             "scoutId" to attendance.scoutId,
-            "scoutFullName" to attendance.scoutFullName,
-            "status" to attendance.status,
+            "scoutFullName" to attendance.scoutFullName.trim(),
+            "status" to AttendanceStatus.fromKey(attendance.status).key,
             "points" to attendance.points,
             "activityDate" to attendance.activityDate,
             "unitId" to attendance.unitId,

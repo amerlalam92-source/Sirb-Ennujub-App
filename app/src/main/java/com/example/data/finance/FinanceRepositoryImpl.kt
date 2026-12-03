@@ -64,6 +64,34 @@ class FinanceRepositoryImpl(
     private val firestore: FirebaseFirestore
 ) : FinanceRepository {
 
+    companion object {
+        internal fun resolveAuditTransactionId(
+            requestedId: String,
+            existingIds: Set<String>,
+            fallbackGenerator: () -> String
+        ): String {
+            val base = requestedId.trim()
+            if (base.isBlank()) {
+                var generated = fallbackGenerator()
+                while (generated in existingIds) {
+                    generated = fallbackGenerator()
+                }
+                return generated
+            }
+            if (base !in existingIds) return base
+            var suffix = 2
+            while ("${base}_$suffix" in existingIds) {
+                suffix++
+            }
+            return "${base}_$suffix"
+        }
+
+        private fun isAuditTxType(type: FinanceTransactionType): Boolean {
+            return type == FinanceTransactionType.DEBT_PAYMENT ||
+                type == FinanceTransactionType.ADVANCE_PAYMENT
+        }
+    }
+
     private fun observeActiveScoutIds(): Flow<Set<String>> {
         return scoutDataSource.observeScouts().map { scouts ->
             scouts.filter { it.isActive }.map { it.id }.toSet()
@@ -171,52 +199,126 @@ class FinanceRepositoryImpl(
             val now = System.currentTimeMillis()
 
             val (exists, prepared) = if (!awaitServer) {
-                val (docExists, preparedTx) = prepareTransactionForUpsertOffline(
-                    transaction = transaction,
-                    docId = docRef.id,
-                    currentUnitId = currentUnitId,
-                    currentUser = currentUser,
-                    now = now
-                )
-                val task = docRef.set(dataSource.mapTransactionToMap(preparedTx))
-                task.attachServerResultListeners(
-                    logTag = "FinanceRepo",
-                    failureMessage = "Async failure upserting transaction ${preparedTx.id}",
-                    onAsyncFailure = onAsyncFailure,
-                    onServerResult = safeOnServerResult
-                )
-                docExists to preparedTx
+                val allExistingTxs = try {
+                    dataSource.observeAllTransactions().first()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val existingTx = allExistingTxs.find { it.id == docRef.id }
+                val isAudit = existingTx != null && isAuditTxType(existingTx.type)
+                if (isAudit && transaction.isRolledBack) {
+                    val preparedTx = prepareTransactionForUpsertOffline(
+                        transaction = transaction,
+                        docId = docRef.id,
+                        currentUnitId = currentUnitId,
+                        currentUser = currentUser,
+                        now = now,
+                        existingTx = existingTx
+                    ).second
+                    val task = docRef.update(
+                        mapOf(
+                            "isRolledBack" to true,
+                            "updatedAt" to now
+                        )
+                    )
+                    task.attachServerResultListeners(
+                        logTag = "FinanceRepo",
+                        failureMessage = "Async failure marking audit tx rolled back ${preparedTx.id}",
+                        onAsyncFailure = onAsyncFailure,
+                        onServerResult = safeOnServerResult
+                    )
+                    true to preparedTx
+                } else {
+                    val targetId = if (isAudit || (existingTx != null && isAuditTxType(transaction.type))) {
+                        resolveAuditTransactionId(
+                            requestedId = docRef.id,
+                            existingIds = allExistingTxs.map { it.id }.toSet(),
+                            fallbackGenerator = { txCollection.document().id }
+                        )
+                    } else {
+                        docRef.id
+                    }
+                    val targetRef = txCollection.document(targetId)
+                    val targetExisting = if (targetId == docRef.id) existingTx else null
+                    val (docExists, preparedTx) = prepareTransactionForUpsertOffline(
+                        transaction = transaction,
+                        docId = targetId,
+                        currentUnitId = currentUnitId,
+                        currentUser = currentUser,
+                        now = now,
+                        existingTx = targetExisting
+                    )
+                    val task = targetRef.set(dataSource.mapTransactionToMap(preparedTx))
+                    task.attachServerResultListeners(
+                        logTag = "FinanceRepo",
+                        failureMessage = "Async failure upserting transaction ${preparedTx.id}",
+                        onAsyncFailure = onAsyncFailure,
+                        onServerResult = safeOnServerResult
+                    )
+                    docExists to preparedTx
+                }
             } else {
                 val res = firestore.runTransaction { tx ->
                     val snapshot = tx.get(docRef)
                     val docExists = snapshot.exists()
+                    val existingTypeKey = if (docExists) snapshot.getString("type").orEmpty() else ""
+                    val existingType = FinanceTransactionType.fromKey(existingTypeKey)
+                    val isExistingAudit = docExists && (
+                        existingTypeKey.equals(FinanceTransactionType.DEBT_PAYMENT.key, ignoreCase = true) ||
+                            existingTypeKey.equals(FinanceTransactionType.ADVANCE_PAYMENT.key, ignoreCase = true)
+                        )
                     val existingCreatedBy = if (docExists) snapshot.getString("createdBy").orEmpty() else ""
                     val existingCreatedByName = if (docExists) snapshot.getString("createdByName").orEmpty() else ""
                     val existingCreatedAt = if (docExists) (snapshot.getLong("createdAt") ?: 0L) else 0L
 
-                    val preparedTx = transaction.copy(
-                        id = docRef.id,
-                        unitId = currentUnitId,
-                        createdBy = when {
-                            transaction.createdBy.isNotBlank() -> transaction.createdBy
-                            existingCreatedBy.isNotBlank() -> existingCreatedBy
-                            else -> currentUser?.uid ?: ""
-                        },
-                        createdByName = when {
-                            transaction.createdByName.isNotBlank() -> transaction.createdByName
-                            existingCreatedByName.isNotBlank() -> existingCreatedByName
-                            else -> currentUser?.displayName ?: "قائد كشفي"
-                        },
-                        createdAt = when {
-                            transaction.createdAt > 0 -> transaction.createdAt
-                            existingCreatedAt > 0 -> existingCreatedAt
-                            else -> now
+                    if (isExistingAudit && transaction.isRolledBack) {
+                        val preparedTx = transaction.copy(
+                            id = docRef.id,
+                            type = existingType,
+                            unitId = currentUnitId,
+                            createdBy = existingCreatedBy.ifBlank { currentUser?.uid ?: "" },
+                            createdByName = existingCreatedByName.ifBlank { currentUser?.displayName ?: "قائد كشفي" },
+                            createdAt = if (existingCreatedAt > 0L) existingCreatedAt else now,
+                            isRolledBack = true
+                        )
+                        if (snapshot.getBoolean("isRolledBack") != true) {
+                            tx.update(
+                                docRef,
+                                mapOf(
+                                    "isRolledBack" to true,
+                                    "updatedAt" to now
+                                )
+                            )
                         }
-                    )
-
-                    val txMap = dataSource.mapTransactionToMap(preparedTx)
-                    tx.set(docRef, txMap)
-                    docExists to preparedTx
+                        true to preparedTx
+                    } else {
+                        val targetRef = if (isExistingAudit) txCollection.document() else docRef
+                        val targetExists = docExists && !isExistingAudit
+                        val effectiveType = if (targetExists) existingType else transaction.type
+                        val preparedTx = transaction.copy(
+                            id = targetRef.id,
+                            type = effectiveType,
+                            unitId = currentUnitId,
+                            createdBy = when {
+                                transaction.createdBy.isNotBlank() -> transaction.createdBy
+                                targetExists && existingCreatedBy.isNotBlank() -> existingCreatedBy
+                                else -> currentUser?.uid ?: ""
+                            },
+                            createdByName = when {
+                                transaction.createdByName.isNotBlank() -> transaction.createdByName
+                                targetExists && existingCreatedByName.isNotBlank() -> existingCreatedByName
+                                else -> currentUser?.displayName ?: "قائد كشفي"
+                            },
+                            createdAt = when {
+                                transaction.createdAt > 0 -> transaction.createdAt
+                                targetExists && existingCreatedAt > 0 -> existingCreatedAt
+                                else -> now
+                            }
+                        )
+                        val txMap = dataSource.mapTransactionToMap(preparedTx)
+                        tx.set(targetRef, txMap)
+                        targetExists to preparedTx
+                    }
                 }.await()
                 safeOnServerResult?.invoke(Result.success(Unit))
                 res
@@ -256,30 +358,31 @@ class FinanceRepositoryImpl(
         docId: String,
         currentUnitId: String?,
         currentUser: com.google.firebase.auth.FirebaseUser?,
-        now: Long
+        now: Long,
+        existingTx: FinanceTransaction? = null
     ): Pair<Boolean, FinanceTransaction> {
-        val existingTx = try {
+        val resolvedExisting = existingTx ?: try {
             dataSource.observeAllTransactions().first().find { it.id == docId }
         } catch (_: Exception) {
             null
         }
-        val docExists = existingTx != null
+        val docExists = resolvedExisting != null
         val preparedTx = transaction.copy(
             id = docId,
             unitId = currentUnitId,
             createdBy = when {
                 transaction.createdBy.isNotBlank() -> transaction.createdBy
-                !existingTx?.createdBy.isNullOrBlank() -> existingTx!!.createdBy
+                !resolvedExisting?.createdBy.isNullOrBlank() -> resolvedExisting!!.createdBy
                 else -> currentUser?.uid ?: ""
             },
             createdByName = when {
                 transaction.createdByName.isNotBlank() -> transaction.createdByName
-                !existingTx?.createdByName.isNullOrBlank() -> existingTx!!.createdByName
+                !resolvedExisting?.createdByName.isNullOrBlank() -> resolvedExisting!!.createdByName
                 else -> currentUser?.displayName ?: "قائد كشفي"
             },
             createdAt = when {
                 transaction.createdAt > 0 -> transaction.createdAt
-                (existingTx?.createdAt ?: 0L) > 0 -> existingTx!!.createdAt
+                (resolvedExisting?.createdAt ?: 0L) > 0 -> resolvedExisting!!.createdAt
                 else -> now
             }
         )
@@ -751,8 +854,19 @@ class FinanceRepositoryImpl(
                     fallbackRecordedBy = currentUser?.uid,
                     fallbackRecordedByName = currentUser?.displayName ?: "قائد كشفي"
                 )
+                val txCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_TRANSACTIONS)
+                val existingTxIds = try {
+                    dataSource.observeAllTransactions().first().map { it.id }.toMutableSet()
+                } catch (_: Exception) {
+                    mutableSetOf()
+                }
                 val preparedAuditTxs = mergedAuditTxs.map { tx ->
-                    val txDocId = tx.id.ifBlank { firestore.collection(FinanceFirestoreDataSource.COLLECTION_TRANSACTIONS).document().id }
+                    val txDocId = resolveAuditTransactionId(
+                        requestedId = tx.id,
+                        existingIds = existingTxIds,
+                        fallbackGenerator = { txCol.document().id }
+                    )
+                    existingTxIds.add(txDocId)
                     val txUnitId = tx.unitId ?: leaderUnitId
                     prepareTransactionForUpsertOffline(
                         transaction = tx,
@@ -774,7 +888,6 @@ class FinanceRepositoryImpl(
                 }
 
                 val subCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_SUBSCRIPTIONS)
-                val txCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_TRANSACTIONS)
                 val scoutCol = firestore.collection(ScoutFirestoreDataSource.COLLECTION_SCOUTS)
                 val notifier = safeOnServerResult?.let { CompositeServerResultNotifier(plannedBatches.size, it) }
                 val batchCallbacks = plannedBatches.map { notifier?.childCallback() }
@@ -915,15 +1028,25 @@ class FinanceRepositoryImpl(
                         now = now
                     )
 
-                    // 3. Apply all writes after all reads
+                    // 3. Apply all writes after all reads using atomic paidAmount increments
+                    val freshSubs = freshPairs.map { it.second }
+                    val deltasById = SubscriptionDeltaPlanner.planFromAllocation(
+                        originalSubscriptions = freshSubs,
+                        allocation = allocation,
+                        fallbackUnitId = leaderUnitId,
+                        fallbackRecordedBy = currentUser?.uid,
+                        fallbackRecordedByName = currentUser?.displayName ?: "قائد كشفي"
+                    ).associateBy { it.docId }
+
                     val preparedSubs = allocation.updatedSubscriptions.mapNotNull { updated ->
                         val ref = refsById[updated.id] ?: return@mapNotNull null
+                        val delta = deltasById[updated.id] ?: return@mapNotNull null
                         val prepared = updated.copy(
                             unitId = updated.unitId ?: leaderUnitId,
                             recordedBy = updated.recordedBy.ifBlank { currentUser?.uid ?: "" },
                             recordedByName = updated.recordedByName.ifBlank { currentUser?.displayName ?: "قائد كشفي" }
                         )
-                        tx.set(ref, dataSource.mapSubscriptionToMap(prepared))
+                        tx.update(ref, FinanceFirestoreDataSource.buildSubscriptionPaidDeltaUpdateMap(delta))
                         prepared
                     }
 
@@ -1104,15 +1227,25 @@ class FinanceRepositoryImpl(
                         now = now
                     )
 
-                    // 3. Apply all writes after all reads
+                    // 3. Apply all writes after all reads using atomic paidAmount increments
+                    val freshSubs = freshPairs.map { it.second }
+                    val deltasById = SubscriptionDeltaPlanner.planFromAllocation(
+                        originalSubscriptions = freshSubs,
+                        allocation = allocation,
+                        fallbackUnitId = leaderUnitId,
+                        fallbackRecordedBy = currentUser?.uid,
+                        fallbackRecordedByName = currentUser?.displayName ?: "قائد كشفي"
+                    ).associateBy { it.docId }
+
                     val preparedSubs = allocation.updatedSubscriptions.mapNotNull { updated ->
                         val ref = refsById[updated.id] ?: return@mapNotNull null
+                        val delta = deltasById[updated.id] ?: return@mapNotNull null
                         val prepared = updated.copy(
                             unitId = updated.unitId ?: leaderUnitId,
                             recordedBy = updated.recordedBy.ifBlank { currentUser?.uid ?: "" },
                             recordedByName = updated.recordedByName.ifBlank { currentUser?.displayName ?: "قائد كشفي" }
                         )
-                        tx.set(ref, dataSource.mapSubscriptionToMap(prepared))
+                        tx.update(ref, FinanceFirestoreDataSource.buildSubscriptionPaidDeltaUpdateMap(delta))
                         prepared
                     }
 
@@ -1376,7 +1509,16 @@ class FinanceRepositoryImpl(
             val now = System.currentTimeMillis()
             val txCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_TRANSACTIONS)
             val scoutCol = firestore.collection(ScoutFirestoreDataSource.COLLECTION_SCOUTS)
-            val txDocId = transaction.id.ifBlank { txCol.document().id }
+            val existingTxIds = try {
+                dataSource.observeAllTransactions().first().map { it.id }.toSet()
+            } catch (_: Exception) {
+                emptySet()
+            }
+            val txDocId = resolveAuditTransactionId(
+                requestedId = transaction.id,
+                existingIds = existingTxIds,
+                fallbackGenerator = { txCol.document().id }
+            )
             val effectiveUnitId = transaction.unitId ?: leaderUnitId
             val (_, preparedTx) = prepareTransactionForUpsertOffline(
                 transaction = transaction,
@@ -1497,15 +1639,19 @@ class FinanceRepositoryImpl(
 
                 val currentUnitId = existing.unitId ?: fallbackLeaderUnitId
                 val newPaidAmount = (existing.requiredAmount - sanitizedDebt).coerceAtLeast(0)
+                val paidDelta = newPaidAmount - existing.paidAmount
                 val oldDebt = existing.debtAmount
 
-                val updatedSub = existing.copy(
-                    paidAmount = newPaidAmount,
-                    debtAmount = sanitizedDebt,
-                    unitId = currentUnitId,
-                    updatedAt = now
+                val updates = mutableMapOf<String, Any?>(
+                    "updatedAt" to now
                 )
-                tx.set(docRef, dataSource.mapSubscriptionToMap(updatedSub))
+                if (paidDelta != 0) {
+                    updates["paidAmount"] = FieldValue.increment(paidDelta.toLong())
+                }
+                if (existing.unitId.isNullOrBlank() && !currentUnitId.isNullOrBlank()) {
+                    updates["unitId"] = currentUnitId
+                }
+                tx.update(docRef, updates)
                 ManualDebtAdjustmentOutcome(
                     existing = existing,
                     sanitizedDebt = sanitizedDebt,

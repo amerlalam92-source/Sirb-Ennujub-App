@@ -40,6 +40,33 @@ class FinanceFirestoreDataSource(
         const val COLLECTION_SUBSCRIPTIONS = "finance_subscriptions"
         const val COLLECTION_SETTINGS = "finance_settings"
         const val DOC_SETTINGS_DEFAULTS = "defaults"
+        const val MAX_TRANSACTION_AMOUNT = 100_000_000
+
+        val VALID_NEW_TX_KEYS: Set<String> = setOf(
+            "id",
+            "type",
+            "amount",
+            "date",
+            "description",
+            "category",
+            "source",
+            "scoutId",
+            "relatedActivityId",
+            "unitId",
+            "createdAt",
+            "createdBy",
+            "createdByName",
+            "isRolledBack",
+            "updatedAt"
+        )
+
+        val REQUIRED_NEW_TX_KEYS: Set<String> = setOf(
+            "type",
+            "amount",
+            "date",
+            "createdBy",
+            "isRolledBack"
+        )
 
         internal fun deriveSubscriptionAmounts(requiredAmount: Int, rawPaidAmount: Int): Pair<Int, Int> {
             val paid = rawPaidAmount.coerceAtLeast(0)
@@ -215,7 +242,23 @@ class FinanceFirestoreDataSource(
             return Result.failure(err)
         }
         return try {
-            val task = transactionsCollection.document(tx.id).set(mapTransactionToMap(tx))
+            val isAuditType = tx.type == FinanceTransactionType.DEBT_PAYMENT ||
+                tx.type == FinanceTransactionType.ADVANCE_PAYMENT
+            val task = if (isAuditType) {
+                if (!tx.isRolledBack) {
+                    val err = IllegalStateException("لا يمكن تعديل معاملة تدقيق مالية مباشرة")
+                    safeOnServerResult?.invoke(Result.failure(err))
+                    return Result.failure(err)
+                }
+                transactionsCollection.document(tx.id).update(
+                    mapOf(
+                        "isRolledBack" to true,
+                        "updatedAt" to System.currentTimeMillis()
+                    )
+                )
+            } else {
+                transactionsCollection.document(tx.id).set(mapTransactionToMap(tx))
+            }
             if (awaitServer) {
                 task.await()
                 safeOnServerResult?.invoke(Result.success(Unit))
@@ -350,7 +393,9 @@ class FinanceFirestoreDataSource(
         val docId = if (sub.id.isNotBlank()) sub.id else "${sub.activityId}_${sub.scoutId}"
         val finalSub = sub.copy(id = docId)
         return try {
-            subscriptionsCollection.document(docId).set(mapSubscriptionToMap(finalSub)).await()
+            subscriptionsCollection.document(docId)
+                .set(mapSubscriptionToMap(finalSub), com.google.firebase.firestore.SetOptions.merge())
+                .await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -478,31 +523,30 @@ class FinanceFirestoreDataSource(
     }
 
     internal fun mapTransactionToMap(tx: FinanceTransaction): Map<String, Any?> {
+        val safeAmount: Int = tx.amount.coerceIn(0, MAX_TRANSACTION_AMOUNT)
+        val safeDate: Long = tx.date
+        val safeCreatedAt: Long = if (tx.createdAt > 0L) tx.createdAt else safeDate
         val map = mutableMapOf<String, Any?>(
             "id" to tx.id,
             "type" to tx.type.key,
-            "amount" to tx.amount,
-            "date" to tx.date,
+            "amount" to safeAmount,
+            "date" to safeDate,
             "description" to tx.description.trim(),
             "scoutId" to tx.scoutId,
             "relatedActivityId" to tx.relatedActivityId,
             "unitId" to tx.unitId,
-            "createdAt" to tx.createdAt,
+            "createdAt" to safeCreatedAt,
             "createdBy" to tx.createdBy,
             "createdByName" to tx.createdByName,
-            "isRolledBack" to tx.isRolledBack
+            "isRolledBack" to tx.isRolledBack,
+            "category" to if (tx.type == FinanceTransactionType.EXPENSE && tx.category != null) {
+                tx.category.key
+            } else {
+                null
+            },
+            "source" to tx.source?.trim()
         )
-        if (tx.type == FinanceTransactionType.EXPENSE && tx.category != null) {
-            map["category"] = tx.category.key
-        } else {
-            map["category"] = null
-        }
-        if (tx.source != null) {
-            map["source"] = tx.source.trim()
-        } else {
-            map["source"] = null
-        }
-        return map
+        return map.filterKeys { it in VALID_NEW_TX_KEYS }
     }
 
     internal fun mapDocumentToSubscription(doc: DocumentSnapshot): FinanceSubscription? {
@@ -552,7 +596,10 @@ class FinanceFirestoreDataSource(
         }
     }
 
-    internal fun mapSubscriptionToMap(sub: FinanceSubscription): Map<String, Any?> {
+    internal fun mapSubscriptionToMap(
+        sub: FinanceSubscription,
+        incrementFactory: (Long) -> Any = FieldValue::increment
+    ): Map<String, Any?> {
         return hashMapOf(
             "id" to sub.id,
             "scoutId" to sub.scoutId,
@@ -562,8 +609,7 @@ class FinanceFirestoreDataSource(
             "activityDate" to sub.activityDate,
             "attendanceStatus" to sub.attendanceStatus.key,
             "requiredAmount" to sub.requiredAmount,
-            "paidAmount" to sub.paidAmount,
-            "debtAmount" to sub.debtAmount,
+            "paidAmount" to incrementFactory(sub.paidAmount.toLong()),
             "notes" to sub.notes,
             "unitId" to sub.unitId,
             "recordedAt" to sub.recordedAt,

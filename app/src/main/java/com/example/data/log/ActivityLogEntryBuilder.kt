@@ -12,6 +12,28 @@ object ActivityLogEntryBuilder {
     const val MAX_TARGET_NAME_LENGTH = 1000
     const val MAX_DETAILS_LENGTH = 20000
 
+    val ALLOWED_KEYS: Set<String> = setOf(
+        "timestamp",
+        "userId",
+        "userName",
+        "action",
+        "targetType",
+        "targetId",
+        "targetName",
+        "details",
+        "unitId",
+        "meta"
+    )
+
+    val REQUIRED_KEYS: Set<String> = setOf(
+        "timestamp",
+        "userId",
+        "userName",
+        "action",
+        "targetType",
+        "targetName"
+    )
+
     fun build(
         userId: String,
         userName: String,
@@ -27,12 +49,12 @@ object ActivityLogEntryBuilder {
         val cleanUserId = userId.trim()
         if (cleanUserId.isBlank()) return null
 
-        val safeTimestamp = if (timestamp > 0L) timestamp else System.currentTimeMillis()
-        val safeUserName = userName.trim().ifBlank { DEFAULT_USER_NAME }.take(MAX_USER_NAME_LENGTH)
-        val safeAction = action.trim().take(MAX_ACTION_LENGTH)
-        val safeTargetType = targetType.trim().take(MAX_TARGET_TYPE_LENGTH)
-        val safeTargetId = targetId.trim().take(MAX_TARGET_ID_LENGTH)
-        val safeTargetName = targetName.trim().take(MAX_TARGET_NAME_LENGTH)
+        val safeTimestamp: Long = if (timestamp > 0L) timestamp else System.currentTimeMillis()
+        val safeUserName: String = userName.trim().ifBlank { DEFAULT_USER_NAME }.take(MAX_USER_NAME_LENGTH)
+        val safeAction: String = action.trim().take(MAX_ACTION_LENGTH)
+        val safeTargetType: String = targetType.trim().take(MAX_TARGET_TYPE_LENGTH)
+        val safeTargetId: String = targetId.trim().take(MAX_TARGET_ID_LENGTH)
+        val safeTargetName: String = targetName.trim().take(MAX_TARGET_NAME_LENGTH)
 
         val entry = hashMapOf<String, Any?>(
             "timestamp" to safeTimestamp,

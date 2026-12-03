@@ -71,6 +71,15 @@ class AttendanceViewModel(
 
     companion object {
         const val DEFAULT_SERVER_CONFIRMATION_TIMEOUT_MS = 30_000L
+
+        internal fun nextAvailableAuditTxId(baseId: String, existingIds: Set<String>): String {
+            if (baseId !in existingIds) return baseId
+            var suffix = 2
+            while ("${baseId}_$suffix" in existingIds) {
+                suffix++
+            }
+            return "${baseId}_$suffix"
+        }
     }
 
     private val arabicCollator = Collator.getInstance(com.example.presentation.common.AppLocale.AR_DZ).apply {
@@ -1561,7 +1570,14 @@ class AttendanceViewModel(
                     if (overpaymentCredit > 0) {
                         completedAddCreditStep[key] = snapshot
                     }
-                    val debtTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.DEBT_PAYMENT.key}"
+                    val existingTxIds = try {
+                        financeRepository.observeAllTransactions().first().map { it.id }.toMutableSet()
+                    } catch (_: Exception) {
+                        mutableSetOf()
+                    }
+                    val baseDebtTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.DEBT_PAYMENT.key}"
+                    val debtTxId = nextAvailableAuditTxId(baseDebtTxId, existingTxIds)
+                    existingTxIds.add(debtTxId)
                     val debtTx = FinanceTransaction(
                         id = debtTxId,
                         type = FinanceTransactionType.DEBT_PAYMENT,
@@ -1575,7 +1591,9 @@ class AttendanceViewModel(
                         isRolledBack = false
                     )
                     val advanceTx = if (overpaymentCredit > 0) {
-                        val advanceTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.ADVANCE_PAYMENT.key}"
+                        val baseAdvanceTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.ADVANCE_PAYMENT.key}"
+                        val advanceTxId = nextAvailableAuditTxId(baseAdvanceTxId, existingTxIds)
+                        existingTxIds.add(advanceTxId)
                         FinanceTransaction(
                             id = advanceTxId,
                             type = FinanceTransactionType.ADVANCE_PAYMENT,
@@ -1627,7 +1645,13 @@ class AttendanceViewModel(
                 if (completedAddCreditStep[key] != snapshot) {
                     // تسجيل علامة الإرسال قبل عودة الاستدعاء لمنع مضاعفة زيادة الرصيد بعد المهلة أو UNAVAILABLE
                     completedAddCreditStep[key] = snapshot
-                    val advanceTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.ADVANCE_PAYMENT.key}"
+                    val existingTxIds = try {
+                        financeRepository.observeAllTransactions().first().map { it.id }.toSet()
+                    } catch (_: Exception) {
+                        emptySet()
+                    }
+                    val baseAdvanceTxId = "${activity.id}_${scout.id}_${FinanceTransactionType.ADVANCE_PAYMENT.key}"
+                    val advanceTxId = nextAvailableAuditTxId(baseAdvanceTxId, existingTxIds)
                     val advanceTx = FinanceTransaction(
                         id = advanceTxId,
                         type = FinanceTransactionType.ADVANCE_PAYMENT,
