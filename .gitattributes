@@ -1,0 +1,25 @@
+# Preserve exact line endings and prevent binary asset corruption across platforms
+* text=auto eol=lf
+
+# Binary assets (CRITICAL: never apply CRLF/LF conversion)
+*.png binary
+*.webp binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.jar binary
+*.zip binary
+*.keystore binary
+*.jks binary
+*.p12 binary
+*.pdf binary
+
+# Scripts
+gradlew text eol=lf
+*.sh text eol=lf
+gradlew.bat text eol=crlf

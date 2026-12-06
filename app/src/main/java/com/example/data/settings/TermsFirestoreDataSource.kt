@@ -41,14 +41,22 @@ class TermsFirestoreDataSource(
                         ?.toMap() ?: defaultTerms.customWords
 
                     val terms = CustomTerms(
-                        scoutSingular = snapshot.safeString("scoutSingular", defaultTerms.scoutSingular),
-                        scoutSingularDefinite = snapshot.safeString("scoutSingularDefinite", defaultTerms.scoutSingularDefinite),
-                        scoutPlural = snapshot.safeString("scoutPlural", defaultTerms.scoutPlural),
-                        scoutPluralDefinite = snapshot.safeString("scoutPluralDefinite", defaultTerms.scoutPluralDefinite),
-                        groupName = snapshot.safeString("groupName", defaultTerms.groupName),
-                        groupNameDefinite = snapshot.safeString("groupNameDefinite", defaultTerms.groupNameDefinite),
-                        unitName = snapshot.safeString("unitName", defaultTerms.unitName),
-                        unitNameDefinite = snapshot.safeString("unitNameDefinite", defaultTerms.unitNameDefinite),
+                        scoutSingular = snapshot.safeString("scoutSingular", defaultTerms.scoutSingular)
+                            .ifBlank { defaultTerms.scoutSingular },
+                        scoutSingularDefinite = snapshot.safeString("scoutSingularDefinite", defaultTerms.scoutSingularDefinite)
+                            .ifBlank { defaultTerms.scoutSingularDefinite },
+                        scoutPlural = snapshot.safeString("scoutPlural", defaultTerms.scoutPlural)
+                            .ifBlank { defaultTerms.scoutPlural },
+                        scoutPluralDefinite = snapshot.safeString("scoutPluralDefinite", defaultTerms.scoutPluralDefinite)
+                            .ifBlank { defaultTerms.scoutPluralDefinite },
+                        groupName = snapshot.safeString("groupName", defaultTerms.groupName)
+                            .ifBlank { defaultTerms.groupName },
+                        groupNameDefinite = snapshot.safeString("groupNameDefinite", defaultTerms.groupNameDefinite)
+                            .ifBlank { defaultTerms.groupNameDefinite },
+                        unitName = snapshot.safeString("unitName", defaultTerms.unitName)
+                            .ifBlank { defaultTerms.unitName },
+                        unitNameDefinite = snapshot.safeString("unitNameDefinite", defaultTerms.unitNameDefinite)
+                            .ifBlank { defaultTerms.unitNameDefinite },
                         patrolName = snapshot.safeString("patrolName", defaultTerms.patrolName)
                             .ifBlank { defaultTerms.patrolName },
                         customWords = customWords

@@ -79,15 +79,24 @@ object LocalSettingsCache {
                 }
             }
             CustomTerms(
-                scoutSingular = json.optString("scoutSingular", defaults.scoutSingular),
-                scoutSingularDefinite = json.optString("scoutSingularDefinite", defaults.scoutSingularDefinite),
-                scoutPlural = json.optString("scoutPlural", defaults.scoutPlural),
-                scoutPluralDefinite = json.optString("scoutPluralDefinite", defaults.scoutPluralDefinite),
-                groupName = json.optString("groupName", defaults.groupName),
-                groupNameDefinite = json.optString("groupNameDefinite", defaults.groupNameDefinite),
-                unitName = json.optString("unitName", defaults.unitName),
-                unitNameDefinite = json.optString("unitNameDefinite", defaults.unitNameDefinite),
-                patrolName = json.optString("patrolName", defaults.patrolName).ifBlank { defaults.patrolName },
+                scoutSingular = json.optString("scoutSingular", defaults.scoutSingular)
+                    .ifBlank { defaults.scoutSingular },
+                scoutSingularDefinite = json.optString("scoutSingularDefinite", defaults.scoutSingularDefinite)
+                    .ifBlank { defaults.scoutSingularDefinite },
+                scoutPlural = json.optString("scoutPlural", defaults.scoutPlural)
+                    .ifBlank { defaults.scoutPlural },
+                scoutPluralDefinite = json.optString("scoutPluralDefinite", defaults.scoutPluralDefinite)
+                    .ifBlank { defaults.scoutPluralDefinite },
+                groupName = json.optString("groupName", defaults.groupName)
+                    .ifBlank { defaults.groupName },
+                groupNameDefinite = json.optString("groupNameDefinite", defaults.groupNameDefinite)
+                    .ifBlank { defaults.groupNameDefinite },
+                unitName = json.optString("unitName", defaults.unitName)
+                    .ifBlank { defaults.unitName },
+                unitNameDefinite = json.optString("unitNameDefinite", defaults.unitNameDefinite)
+                    .ifBlank { defaults.unitNameDefinite },
+                patrolName = json.optString("patrolName", defaults.patrolName)
+                    .ifBlank { defaults.patrolName },
                 customWords = wordsMap
             )
         } catch (_: Exception) {
