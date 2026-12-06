@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.data.common.singleShotResultCallback
 import com.example.data.log.ActivityLogDataSource
 import com.example.domain.auth.AuthRepository
+import com.example.domain.common.ScoutSorter
 import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutDeletionPolicy
 import com.example.domain.scout.ScoutRepository
@@ -12,6 +13,7 @@ import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -32,7 +34,9 @@ class ScoutRepositoryImpl(
         get() = authRepository.currentUser?.displayName ?: "قائد كشفي"
 
     override fun observeScouts(): Flow<List<Scout>> {
-        return dataSource.observeScouts()
+        return dataSource.observeScouts().map { scouts ->
+            ScoutSorter.sortScouts(scouts)
+        }
     }
 
     override suspend fun getScoutById(id: String): Scout? {

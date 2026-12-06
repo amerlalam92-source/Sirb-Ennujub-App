@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.common.ScoutSorter
 import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.LocalAppTerms
 
@@ -130,7 +131,9 @@ fun ScoutStatementsPickerScreen(
                 ) {
                     Button(
                         onClick = {
-                            val selectedScouts = uiState.scouts.filter { selectedScoutIds.contains(it.id) }
+                            val selectedScouts = ScoutSorter.sortScouts(
+                                uiState.scouts.filter { selectedScoutIds.contains(it.id) }
+                            )
                             viewModel.generateMultipleScoutStatementsPdf(selectedScouts, context)
                         },
                         enabled = selectedScoutIds.isNotEmpty() && !uiState.isExportingMultiple,

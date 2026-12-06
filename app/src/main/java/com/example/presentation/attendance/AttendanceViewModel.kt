@@ -2010,10 +2010,7 @@ class AttendanceViewModel(
         viewModelScope.launch {
             try {
                 val activeScouts = scoutRepository.observeScouts().first().filter { it.isActive }
-                val collator = Collator.getInstance(Locale("ar", "DZ"))
-                val sortedScouts = activeScouts.sortedWith(
-                    compareBy(collator) { it.fullName.ifBlank { "${it.name} ${it.surname}".trim() } }
-                )
+                val sortedScouts = com.example.domain.common.ScoutSorter.sortScouts(activeScouts)
 
                 val debtsMap = try {
                     financeRepository?.observeScoutDebts()?.first()
@@ -2023,13 +2020,15 @@ class AttendanceViewModel(
                     emptyMap()
                 }
 
+                val cleanLeaders = activity.responsibleNamesList.filter { it.isNotBlank() }
                 val file = withContext(Dispatchers.IO) {
                     PdfExporter.exportAttendanceFormPdf(
                         activityTitle = activity.title,
                         scouts = sortedScouts,
                         debtsMap = debtsMap,
                         context = context,
-                        leaderNames = activity.responsibleName,
+                        leaderNames = cleanLeaders.joinToString("، "),
+                        leaderNamesList = cleanLeaders,
                         activityDateMillis = activity.startDate,
                         terms = terms
                     )

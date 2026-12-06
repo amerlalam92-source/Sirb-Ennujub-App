@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.common.ScoutSorter
 import com.example.domain.scout.Scout
 import com.example.domain.settings.LocalAppTerms
 import com.example.domain.settings.replaceCustomWords
@@ -62,10 +63,11 @@ fun ScoutPickerDialog(
     val filteredScouts = remember(scouts, searchQuery) {
         val query = searchQuery.trim().lowercase()
         if (query.isEmpty()) {
-            scouts.filter { it.isActive }.sortedBy { it.fullName }
+            ScoutSorter.sortScouts(scouts.filter { it.isActive })
         } else {
-            scouts.filter { it.isActive && it.fullName.lowercase().contains(query) }
-                .sortedBy { it.fullName }
+            ScoutSorter.sortScouts(
+                scouts.filter { it.isActive && it.fullName.lowercase().contains(query) }
+            )
         }
     }
 

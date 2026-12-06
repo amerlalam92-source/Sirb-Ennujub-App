@@ -17,11 +17,11 @@ data class Activity(
     val startTime: String = "",
     val endTime: String = "",
     val location: String = "",
-    val objectives: String = "",
-    val tools: String = "",
-    val responsibleName: String = "",
+    val objectivesList: List<String> = emptyList(),
+    val toolsList: List<String> = emptyList(),
+    val responsibleNamesList: List<String> = emptyList(),
     val status: String = ActivityStatus.PLANNED.key,
-    val notes: String = "",
+    val notesList: List<String> = emptyList(),
     val meetingTopics: List<String> = emptyList(), // قائمة مواضيع الاجتماع (خاصة بأنشطة الاجتماعات)
     val finalReport: String = "", // التقرير الأدبي النهائي (يُسجل عند إنجاز النشاط)
     val subscriptionOverride: Map<String, Int>? = null, // مبالغ الاشتراكات المخصصة لهذا النشاط (حاضر، متأخر، بعذر، بدون عذر)

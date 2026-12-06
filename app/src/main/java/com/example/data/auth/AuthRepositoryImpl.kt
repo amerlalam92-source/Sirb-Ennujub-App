@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -241,6 +242,16 @@ class AuthRepositoryImpl(
         awaitClose {
             listener.remove()
             fallbackState.clear()
+        }
+    }
+
+    override fun observeApprovedLeaders(): Flow<List<Leader>> {
+        return observeAllLeaders().map { leaders ->
+            leaders
+                .filter { it.uid.isNotBlank() && it.status == LeaderFields.STATUS_APPROVED }
+                .sortedWith { a, b ->
+                    com.example.domain.common.ScoutSorter.compareNames(a.fullName, b.fullName)
+                }
         }
     }
 

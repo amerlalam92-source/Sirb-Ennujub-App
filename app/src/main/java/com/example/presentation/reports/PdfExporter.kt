@@ -19,6 +19,7 @@ import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityType
 import com.example.domain.auth.Leader
 import com.example.domain.common.AppTimeZone
+import com.example.domain.common.ScoutSorter
 import com.example.domain.finance.ExpenseCategory
 import com.example.domain.finance.FinanceContribution
 import com.example.domain.finance.FinanceSubscription
@@ -400,7 +401,11 @@ object PdfExporter {
         val pdfDocument = PdfDocument()
         val cairoTypeface = getCairoTypeface(context)
         val boldCairo = getBoldCairoTypeface(cairoTypeface)
-        val activeRows = rows.filter { it.scout.isActive }
+        val activeRows = rows.filter { it.scout.isActive }.sortedWith { a, b ->
+            val nameA = a.scout.fullName.ifBlank { "${a.scout.name} ${a.scout.surname}".trim() }
+            val nameB = b.scout.fullName.ifBlank { "${b.scout.name} ${b.scout.surname}".trim() }
+            ScoutSorter.compareNames(nameA, nameB)
+        }
         val rowsPerPage = 25
         val totalPages = maxOf(1, (activeRows.size + rowsPerPage - 1) / rowsPerPage)
 
@@ -498,8 +503,10 @@ object PdfExporter {
         val cairoTypeface = getCairoTypeface(context) ?: Typeface.DEFAULT
 
         val chronologicalMeetings = meetings.sortedBy { it.number }
-        val allScouts = (chronologicalMeetings.firstOrNull()?.rows?.map { it.scout } ?: emptyList())
-            .filter { it.isActive }
+        val allScouts = ScoutSorter.sortScouts(
+            (chronologicalMeetings.firstOrNull()?.rows?.map { it.scout } ?: emptyList())
+                .filter { it.isActive }
+        )
 
         if (chronologicalMeetings.isEmpty() || allScouts.isEmpty()) {
             val pageInfo = PdfDocument.PageInfo.Builder(842, 595, 1).create()
@@ -1001,7 +1008,10 @@ object PdfExporter {
         }
         val boldCairo = Typeface.create(cairoTypeface, Typeface.BOLD)
 
-        val filteredDebts = debts.filter { it.totalDebt > 0 }.sortedByDescending { it.totalDebt }
+        val filteredDebts = debts.filter { it.totalDebt > 0 }.sortedWith { a, b ->
+            val debtDiff = b.totalDebt.compareTo(a.totalDebt)
+            if (debtDiff != 0) debtDiff else ScoutSorter.compareNames(a.scoutFullName, b.scoutFullName)
+        }
         val totalDebtSum = filteredDebts.sumOf { it.totalDebt }
         val totalRequiredSum = filteredDebts.sumOf { it.totalRequired }
         val totalPaidSum = filteredDebts.sumOf { it.totalPaid }
@@ -3002,12 +3012,26 @@ object PdfExporter {
 
         val sections = mutableListOf<ActivityDetailsCardBlock>()
 
-        val objText = activity.objectives.ifBlank { "لم تُحدد أهداف تربوية خاصة لهذا النشاط." }
-        val objLines = wrapText(objText, measurePaint, 490f).ifEmpty { listOf(objText) }
+        val cleanObjectives = activity.objectivesList.filter { it.isNotBlank() }
+        val objLines = if (cleanObjectives.isEmpty()) {
+            val defaultObj = "لم تُحدد أهداف تربوية خاصة لهذا النشاط."
+            wrapText(defaultObj, measurePaint, 490f).ifEmpty { listOf(defaultObj) }
+        } else {
+            cleanObjectives.flatMap { item ->
+                wrapText("- $item", measurePaint, 490f)
+            }
+        }
         sections.add(ActivityDetailsCardBlock("الأهداف التربوية", objLines))
 
-        val toolsText = activity.tools.ifBlank { "الأدوات الكشفية الاعتيادية." }
-        val toolLines = wrapText(toolsText, measurePaint, 490f).ifEmpty { listOf(toolsText) }
+        val cleanTools = activity.toolsList.filter { it.isNotBlank() }
+        val toolLines = if (cleanTools.isEmpty()) {
+            val defaultTools = "الأدوات الكشفية الاعتيادية."
+            wrapText(defaultTools, measurePaint, 490f).ifEmpty { listOf(defaultTools) }
+        } else {
+            cleanTools.flatMap { item ->
+                wrapText("- $item", measurePaint, 490f)
+            }
+        }
         sections.add(ActivityDetailsCardBlock("الأدوات واللوازم", toolLines))
 
         val nonBlankTopics = meetingTopics.filter { it.isNotBlank() }
@@ -3020,8 +3044,15 @@ object PdfExporter {
             }
         }
 
-        val notesText = activity.notes.ifBlank { "لا توجد ملاحظات إضافية." }
-        val notesLines = wrapText(notesText, measurePaint, 490f).ifEmpty { listOf(notesText) }
+        val cleanNotes = activity.notesList.filter { it.isNotBlank() }
+        val notesLines = if (cleanNotes.isEmpty()) {
+            val defaultNotes = "لا توجد ملاحظات إضافية."
+            wrapText(defaultNotes, measurePaint, 490f).ifEmpty { listOf(defaultNotes) }
+        } else {
+            cleanNotes.flatMap { item ->
+                wrapText("- $item", measurePaint, 490f)
+            }
+        }
         sections.add(ActivityDetailsCardBlock("الملاحظات", notesLines))
 
         val reportText = activity.finalReport.ifBlank { "لم يُسجل تقرير أدبي ختامي للنشاط بعد." }
@@ -3242,7 +3273,10 @@ object PdfExporter {
             }
 
             val locDisplay = activity.location.ifBlank { "المقر الكشفي" }
-            val respDisplay = activity.responsibleName.ifBlank { "قيادة ${terms.groupNameDefinite}" }
+            val respDisplay = activity.responsibleNamesList
+                .filter { it.isNotBlank() }
+                .joinToString("، ")
+                .ifBlank { "قيادة ${terms.groupNameDefinite}" }
 
             val sec1Height = 98f
             canvas.drawRoundRect(40f, currentY, 555f, currentY + sec1Height, 8f, 8f, cardBgPaint)
@@ -3261,8 +3295,8 @@ object PdfExporter {
             canvas.drawText("المكان: ", 270f, currentY + 54f, labelBoldPaint)
             canvas.drawText(locDisplay, 225f, currentY + 54f, valuePaint)
 
-            canvas.drawText("القائد المسؤول: ", 540f, currentY + 70f, labelBoldPaint)
-            canvas.drawText(respDisplay, 450f, currentY + 70f, valuePaint)
+            canvas.drawText("القادة المسؤولون: ", 540f, currentY + 70f, labelBoldPaint)
+            canvas.drawText(truncateText(respDisplay, 175f, valuePaint), 445f, currentY + 70f, valuePaint)
             canvas.drawText("حالة النشاط: ", 270f, currentY + 70f, labelBoldPaint)
             canvas.drawText(activity.activityStatus.arabicLabel, 205f, currentY + 70f, valuePaint)
 
@@ -4528,7 +4562,7 @@ object PdfExporter {
         val rightMargin = 818f
         val totalAvailableWidth = rightMargin - leftMargin
 
-        val activeScouts = scouts.filter { it.isActive }
+        val activeScouts = ScoutSorter.sortScouts(scouts.filter { it.isActive })
         val filteredActivities = activities.filter { it.activityType == ActivityType.TRAINING_MEETING }
         val rowsPerPage = 16
         val maxActivitiesPerPage = 6
@@ -4974,7 +5008,7 @@ object PdfExporter {
         val rightMargin = 818f
         val tableWidth = rightMargin - leftMargin // 794f
 
-        val activeScouts = scouts.filter { it.isActive }
+        val activeScouts = ScoutSorter.sortScouts(scouts.filter { it.isActive })
         val rowsPerPage = 16
         val scoutChunks = if (activeScouts.isNotEmpty()) activeScouts.chunked(rowsPerPage) else listOf(emptyList())
         val totalPages = maxOf(1, scoutChunks.size)
@@ -6162,8 +6196,10 @@ object PdfExporter {
         context: Context,
         leaderNames: String = "",
         activityDateMillis: Long? = null,
-        terms: CustomTerms = currentTerms ?: CustomTerms()
+        terms: CustomTerms = currentTerms ?: CustomTerms(),
+        leaderNamesList: List<String> = emptyList()
     ): File {
+        val sortedScouts = ScoutSorter.sortScouts(scouts)
         val pdfDocument = PdfDocument()
         val cairoFont = getCairoTypeface(context) ?: Typeface.DEFAULT
         val cairoBold = getBoldCairoTypeface(cairoFont) ?: Typeface.DEFAULT_BOLD
@@ -6247,17 +6283,32 @@ object PdfExporter {
             textAlign = Paint.Align.RIGHT
         }
         canvas.drawText("القادة المسؤولون:", 160f, 35f, leftHeaderPaint)
-        canvas.drawText("\u200F1. ......................", 160f, 55f, leftLinePaint)
-        canvas.drawText("\u200F2. ......................", 160f, 70f, leftLinePaint)
-        canvas.drawText("\u200F3. ......................", 160f, 85f, leftLinePaint)
-        canvas.drawText("\u200F4. ......................", 160f, 100f, leftLinePaint)
+        val effectiveLeaders = leaderNamesList
+            .ifEmpty { leaderNames.split("،", ",").map { it.trim() } }
+            .filter { it.isNotBlank() }
+        if (effectiveLeaders.isEmpty()) {
+            canvas.drawText("\u200F1. ......................", 160f, 55f, leftLinePaint)
+            canvas.drawText("\u200F2. ......................", 160f, 70f, leftLinePaint)
+            canvas.drawText("\u200F3. ......................", 160f, 85f, leftLinePaint)
+            canvas.drawText("\u200F4. ......................", 160f, 100f, leftLinePaint)
+        } else {
+            val yOffsets = listOf(55f, 70f, 85f, 100f)
+            val displayLeaders = effectiveLeaders.take(4)
+            displayLeaders.forEachIndexed { idx, name ->
+                val lineText = truncateText("\u200F${idx + 1}. $name", 135f, leftLinePaint)
+                canvas.drawText(lineText, 160f, yOffsets[idx], leftLinePaint)
+            }
+            if (effectiveLeaders.size > 4) {
+                canvas.drawText("\u200F...", 160f, 115f, leftLinePaint)
+            }
+        }
 
         // 2. أبعاد الجدول بدءاً من startY = 130 (عرض الجدول = 555pt من x = 20 إلى x = 575)
         val startY = 130f
         val availableHeight = pageHeight - startY - 40f // 672f
         val headerHeight = 40f
         val availableDataHeight = (availableHeight - headerHeight).coerceAtLeast(24f)
-        val rowHeight = (availableDataHeight / (maxOf(1, scouts.size) + 1).toFloat()).coerceAtMost(24f)
+        val rowHeight = (availableDataHeight / (maxOf(1, sortedScouts.size) + 1).toFloat()).coerceAtMost(24f)
 
         // عرض الأعمدة الخمسة بالضبط (المجموع = 555pt من اليمين إلى اليسار)
         val colSerialWidth = 35f
@@ -6387,15 +6438,15 @@ object PdfExporter {
         val boxSize = (rowHeight * 0.62f).coerceIn(6.5f, 12f)
         val boxHalf = boxSize / 2f
 
-        val scoutRowsCount = if (scouts.isEmpty()) 1 else scouts.size
-        if (scouts.isEmpty()) {
+        val scoutRowsCount = if (sortedScouts.isEmpty()) 1 else sortedScouts.size
+        if (sortedScouts.isEmpty()) {
             val rowTop = headerBottom
             val rowBottom = rowTop + rowHeight
             canvas.drawRect(tableLeft, rowTop, tableRight, rowBottom, gridPaint)
             val emptyY = rowTop + rowHeight / 2f - (rowFm.ascent + rowFm.descent) / 2f
             canvas.drawText("لا يوجد ${terms.scoutPlural} نشطون مسجلون حالياً", pageWidth / 2f, emptyY, debtPaint)
         } else {
-            scouts.forEachIndexed { index, scout ->
+            sortedScouts.forEachIndexed { index, scout ->
                 val rowTop = headerBottom + index * rowHeight
                 val rowBottom = rowTop + rowHeight
                 val centerY = rowTop + rowHeight / 2f

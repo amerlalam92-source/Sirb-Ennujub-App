@@ -247,8 +247,8 @@ class ActivityRemindersTest {
             endDate = start,
             startTime = "08:30",
             location = secretLocation,
-            notes = secretNotes,
-            responsibleName = secretResponsible,
+            notesList = listOf(secretNotes),
+            responsibleNamesList = listOf(secretResponsible),
             status = ActivityStatus.PLANNED.key
         )
 

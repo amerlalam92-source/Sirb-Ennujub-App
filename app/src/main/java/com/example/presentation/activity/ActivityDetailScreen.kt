@@ -660,41 +660,46 @@ fun ActivityDetailScreen(
                         }
 
                         // بطاقة 2: الأهداف التربوية والأدوات
-                        if (activity.objectives.isNotBlank() || activity.tools.isNotBlank()) {
+                        val cleanObjectives = activity.objectivesList.filter { it.isNotBlank() }
+                        val cleanTools = activity.toolsList.filter { it.isNotBlank() }
+                        if (cleanObjectives.isNotEmpty() || cleanTools.isNotEmpty()) {
                             DetailSectionCard(title = stringResource(id = R.string.section_activity_objectives_tools)) {
-                                if (activity.objectives.isNotBlank()) {
+                                if (cleanObjectives.isNotEmpty()) {
                                     DetailItemRow(
                                         icon = Icons.AutoMirrored.Filled.FactCheck,
                                         label = stringResource(id = R.string.activity_objectives_label),
-                                        value = activity.objectives
+                                        value = cleanObjectives.joinToString("\n") { "• $it" }
                                     )
                                 }
-                                if (activity.tools.isNotBlank()) {
+                                if (cleanTools.isNotEmpty()) {
                                     DetailItemRow(
                                         icon = Icons.Default.Handyman,
                                         label = stringResource(id = R.string.activity_tools_label),
-                                        value = activity.tools
+                                        value = cleanTools.joinToString("\n") { "• $it" }
                                     )
                                 }
                             }
                         }
 
-                        // بطاقة 3: القائد المسؤول
+                        // بطاقة 3: القادة المسؤولون
+                        val cleanResponsible = activity.responsibleNamesList.filter { it.isNotBlank() }
                         DetailSectionCard(title = stringResource(id = R.string.section_activity_leadership)) {
                             DetailItemRow(
                                 icon = Icons.Default.Person,
-                                label = stringResource(id = R.string.activity_responsible_label),
-                                value = activity.responsibleName.ifBlank { "${terms.groupName} ${terms.unitNameDefinite}" }
+                                label = stringResource(id = R.string.activity_responsible_plural_label),
+                                value = cleanResponsible.joinToString("، ")
+                                    .ifBlank { "${terms.groupName} ${terms.unitNameDefinite}" }
                             )
                         }
 
                         // بطاقة 4: الملاحظات إن وجدت
-                        if (activity.notes.isNotBlank()) {
+                        val cleanNotes = activity.notesList.filter { it.isNotBlank() }
+                        if (cleanNotes.isNotEmpty()) {
                             DetailSectionCard(title = stringResource(id = R.string.notes_label)) {
                                 DetailItemRow(
                                     icon = Icons.AutoMirrored.Filled.Notes,
                                     label = stringResource(id = R.string.notes_label),
-                                    value = activity.notes
+                                    value = cleanNotes.joinToString("\n") { "• $it" }
                                 )
                             }
                         }
@@ -1125,7 +1130,10 @@ private fun buildActivityShareText(activity: Activity, terms: com.example.domain
             append("\n")
         }
         if (activity.location.isNotBlank()) append("📍 المكان: ${activity.location}\n")
-        if (activity.responsibleName.isNotBlank()) append("👤 القائد المسؤول: ${activity.responsibleName}\n")
+        val cleanResponsible = activity.responsibleNamesList.filter { it.isNotBlank() }
+        if (cleanResponsible.isNotEmpty()) {
+            append("👤 القادة المسؤولون: ${cleanResponsible.joinToString("، ")}\n")
+        }
 
         if (activity.meetingTopics.any { it.isNotBlank() }) {
             append("\n📋 مواضيع الاجتماع:\n")
@@ -1134,8 +1142,16 @@ private fun buildActivityShareText(activity: Activity, terms: com.example.domain
             }
         }
 
-        if (activity.objectives.isNotBlank()) append("\n🎯 الأهداف التربوية:\n${activity.objectives}\n")
-        if (activity.tools.isNotBlank()) append("\n🎒 الأدوات واللوازم:\n${activity.tools}\n")
+        val cleanObjectives = activity.objectivesList.filter { it.isNotBlank() }
+        if (cleanObjectives.isNotEmpty()) {
+            append("\n🎯 الأهداف التربوية:\n")
+            cleanObjectives.forEach { append("• $it\n") }
+        }
+        val cleanTools = activity.toolsList.filter { it.isNotBlank() }
+        if (cleanTools.isNotEmpty()) {
+            append("\n🎒 الأدوات واللوازم:\n")
+            cleanTools.forEach { append("• $it\n") }
+        }
 
         if (activity.finalReport.isNotBlank()) {
             append("\n📝 التقرير الأدبي النهائي:\n${activity.finalReport}\n")

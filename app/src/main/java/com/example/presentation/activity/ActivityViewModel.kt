@@ -25,6 +25,7 @@ import com.example.domain.attendance.AttendanceRow
 import com.example.domain.attendance.usecases.GetAttendanceForActivityUseCase
 import com.example.domain.attendance.usecases.GetAttendanceRowsForActivityUseCase
 import com.example.domain.auth.AuthRepository
+import com.example.domain.auth.Leader
 import com.example.domain.settings.CustomTerms
 import com.example.domain.settings.TermsRepository
 import com.example.presentation.common.InFlightGuard
@@ -79,6 +80,11 @@ class ActivityViewModel(
         ?: flowOf(false))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val approvedLeaders: StateFlow<List<Leader>> = (authRepository
+        ?.observeApprovedLeaders()
+        ?: flowOf(emptyList()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _isDeleting = MutableStateFlow(false)
     val isDeleting: StateFlow<Boolean> = _isDeleting.asStateFlow()
 
@@ -100,6 +106,48 @@ class ActivityViewModel(
                 }
             }
         }
+        viewModelScope.launch {
+            approvedLeaders.collect { leaders ->
+                if (leaders.isEmpty() || hasEditedResponsibleInForm) return@collect
+                val approvedNames = leaders.map { it.fullName.trim() }.filter { it.isNotBlank() }.toSet()
+                _formUiState.update { state ->
+                    if (state.otherResponsibleNames.isEmpty()) return@update state
+                    val matched = mutableListOf<String>()
+                    val remaining = mutableListOf<String>()
+                    state.otherResponsibleNames.forEach { name ->
+                        val trimmed = name.trim()
+                        if (trimmed in approvedNames) {
+                            matched.add(trimmed)
+                        } else if (trimmed.isNotBlank()) {
+                            remaining.add(trimmed)
+                        }
+                    }
+                    if (matched.isEmpty()) {
+                        state
+                    } else {
+                        val mergedSelected = (state.selectedLeaderNames + matched).distinct()
+                        val mergedAll = mergeResponsibleNames(mergedSelected, remaining)
+                        state.copy(
+                            selectedLeaderNames = mergedSelected,
+                            otherResponsibleNames = remaining,
+                            responsibleNamesList = mergedAll
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var hasEditedResponsibleInForm = false
+
+    private fun mergeResponsibleNames(
+        selectedLeaders: List<String>,
+        otherNames: List<String>
+    ): List<String> {
+        return (selectedLeaders + otherNames)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
     }
 
     // تحذيرات فشل مزامنة تواريخ الحضور بعد حفظ تعديل النشاط
@@ -202,7 +250,7 @@ class ActivityViewModel(
                         activity.location.lowercase().contains(q) ||
                         activity.activityType.displayLabel(terms).lowercase().contains(q) ||
                         activity.activityType.arabicLabel.lowercase().contains(q) ||
-                        activity.responsibleName.lowercase().contains(q)
+                        activity.responsibleNamesList.joinToString(" ").lowercase().contains(q)
             }
 
             matchesFilter && matchesQuery
@@ -263,6 +311,7 @@ class ActivityViewModel(
      * تهيئة الاستمارة للإضافة أو التعديل
      */
     fun initForm(activityId: String?) {
+        hasEditedResponsibleInForm = false
         val today = com.example.domain.common.AppTimeZone.newCalendar().timeInMillis
         if (activityId.isNullOrBlank()) {
             _formUiState.value = ActivityFormUiState(
@@ -282,6 +331,24 @@ class ActivityViewModel(
                     } else {
                         emptyList()
                     }
+                    val approvedNames = approvedLeaders.value
+                        .map { it.fullName.trim() }
+                        .filter { it.isNotBlank() }
+                        .toSet()
+                    val selectedLeaders = mutableListOf<String>()
+                    val otherLeaders = mutableListOf<String>()
+                    activity.responsibleNamesList
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .forEach { name ->
+                            if (name in approvedNames) {
+                                selectedLeaders.add(name)
+                            } else {
+                                otherLeaders.add(name)
+                            }
+                        }
+                    val mergedResponsible = mergeResponsibleNames(selectedLeaders, otherLeaders)
                     _formUiState.value = ActivityFormUiState(
                         id = activity.id,
                         title = activity.title,
@@ -291,11 +358,13 @@ class ActivityViewModel(
                         startTime = activity.startTime,
                         endTime = activity.endTime,
                         location = activity.location,
-                        objectives = activity.objectives,
-                        tools = activity.tools,
-                        responsibleName = activity.responsibleName,
+                        objectivesList = activity.objectivesList,
+                        toolsList = activity.toolsList,
+                        responsibleNamesList = mergedResponsible,
+                        selectedLeaderNames = selectedLeaders,
+                        otherResponsibleNames = otherLeaders,
                         status = activity.status,
-                        notes = activity.notes,
+                        notesList = activity.notesList,
                         meetingTopics = topics,
                         finalReport = activity.finalReport,
                         collectSubscriptions = activity.collectSubscriptions,
@@ -391,20 +460,155 @@ class ActivityViewModel(
         _formUiState.update { it.copy(location = loc) }
     }
 
-    fun onFormObjectivesChanged(obj: String) {
-        _formUiState.update { it.copy(objectives = obj) }
+    fun onFormObjectivesChanged(objectives: List<String>) {
+        _formUiState.update { it.copy(objectivesList = objectives) }
     }
 
-    fun onFormToolsChanged(tools: String) {
-        _formUiState.update { it.copy(tools = tools) }
+    fun onAddObjective() {
+        _formUiState.update { it.copy(objectivesList = it.objectivesList + "") }
     }
 
-    fun onFormResponsibleNameChanged(name: String) {
-        _formUiState.update { it.copy(responsibleName = name) }
+    fun onUpdateObjective(index: Int, text: String) {
+        _formUiState.update { current ->
+            val updated = current.objectivesList.toMutableList()
+            if (index in updated.indices) updated[index] = text
+            current.copy(objectivesList = updated)
+        }
     }
 
-    fun onFormNotesChanged(notes: String) {
-        _formUiState.update { it.copy(notes = notes) }
+    fun onRemoveObjective(index: Int) {
+        _formUiState.update { current ->
+            val updated = current.objectivesList.toMutableList()
+            if (index in updated.indices) updated.removeAt(index)
+            current.copy(objectivesList = updated)
+        }
+    }
+
+    fun onFormToolsChanged(tools: List<String>) {
+        _formUiState.update { it.copy(toolsList = tools) }
+    }
+
+    fun onAddTool() {
+        _formUiState.update { it.copy(toolsList = it.toolsList + "") }
+    }
+
+    fun onUpdateTool(index: Int, text: String) {
+        _formUiState.update { current ->
+            val updated = current.toolsList.toMutableList()
+            if (index in updated.indices) updated[index] = text
+            current.copy(toolsList = updated)
+        }
+    }
+
+    fun onRemoveTool(index: Int) {
+        _formUiState.update { current ->
+            val updated = current.toolsList.toMutableList()
+            if (index in updated.indices) updated.removeAt(index)
+            current.copy(toolsList = updated)
+        }
+    }
+
+    fun onFormResponsibleNamesChanged(names: List<String>) {
+        hasEditedResponsibleInForm = true
+        val approvedNames = approvedLeaders.value
+            .map { it.fullName.trim() }
+            .filter { it.isNotBlank() }
+            .toSet()
+        val selected = mutableListOf<String>()
+        val other = mutableListOf<String>()
+        names.map { it.trim() }.filter { it.isNotBlank() }.distinct().forEach { name ->
+            if (name in approvedNames) selected.add(name) else other.add(name)
+        }
+        _formUiState.update {
+            it.copy(
+                selectedLeaderNames = selected,
+                otherResponsibleNames = other,
+                responsibleNamesList = mergeResponsibleNames(selected, other)
+            )
+        }
+    }
+
+    fun onToggleResponsibleLeader(leaderName: String) {
+        val trimmed = leaderName.trim()
+        if (trimmed.isBlank()) return
+        hasEditedResponsibleInForm = true
+        _formUiState.update { current ->
+            val updatedSelected = if (trimmed in current.selectedLeaderNames) {
+                current.selectedLeaderNames - trimmed
+            } else {
+                current.selectedLeaderNames + trimmed
+            }
+            current.copy(
+                selectedLeaderNames = updatedSelected,
+                responsibleNamesList = mergeResponsibleNames(updatedSelected, current.otherResponsibleNames)
+            )
+        }
+    }
+
+    fun onRemoveSelectedLeader(leaderName: String) {
+        hasEditedResponsibleInForm = true
+        _formUiState.update { current ->
+            val updatedSelected = current.selectedLeaderNames.filterNot { it == leaderName }
+            current.copy(
+                selectedLeaderNames = updatedSelected,
+                responsibleNamesList = mergeResponsibleNames(updatedSelected, current.otherResponsibleNames)
+            )
+        }
+    }
+
+    fun onAddOtherResponsible() {
+        hasEditedResponsibleInForm = true
+        _formUiState.update { current ->
+            current.copy(otherResponsibleNames = current.otherResponsibleNames + "")
+        }
+    }
+
+    fun onUpdateOtherResponsible(index: Int, text: String) {
+        hasEditedResponsibleInForm = true
+        _formUiState.update { current ->
+            val updated = current.otherResponsibleNames.toMutableList()
+            if (index in updated.indices) updated[index] = text
+            current.copy(
+                otherResponsibleNames = updated,
+                responsibleNamesList = mergeResponsibleNames(current.selectedLeaderNames, updated)
+            )
+        }
+    }
+
+    fun onRemoveOtherResponsible(index: Int) {
+        hasEditedResponsibleInForm = true
+        _formUiState.update { current ->
+            val updated = current.otherResponsibleNames.toMutableList()
+            if (index in updated.indices) updated.removeAt(index)
+            current.copy(
+                otherResponsibleNames = updated,
+                responsibleNamesList = mergeResponsibleNames(current.selectedLeaderNames, updated)
+            )
+        }
+    }
+
+    fun onFormNotesChanged(notes: List<String>) {
+        _formUiState.update { it.copy(notesList = notes) }
+    }
+
+    fun onAddNote() {
+        _formUiState.update { it.copy(notesList = it.notesList + "") }
+    }
+
+    fun onUpdateNote(index: Int, text: String) {
+        _formUiState.update { current ->
+            val updated = current.notesList.toMutableList()
+            if (index in updated.indices) updated[index] = text
+            current.copy(notesList = updated)
+        }
+    }
+
+    fun onRemoveNote(index: Int) {
+        _formUiState.update { current ->
+            val updated = current.notesList.toMutableList()
+            if (index in updated.indices) updated.removeAt(index)
+            current.copy(notesList = updated)
+        }
     }
 
     fun onFormCollectSubscriptionsChanged(collect: Boolean) {
@@ -483,6 +687,14 @@ class ActivityViewModel(
                     null
                 }
 
+                val cleanedObjectives = state.objectivesList.map { it.trim() }.filter { it.isNotBlank() }
+                val cleanedTools = state.toolsList.map { it.trim() }.filter { it.isNotBlank() }
+                val cleanedNotes = state.notesList.map { it.trim() }.filter { it.isNotBlank() }
+                val cleanedResponsible = mergeResponsibleNames(state.selectedLeaderNames, state.otherResponsibleNames)
+                    .ifEmpty {
+                        state.responsibleNamesList.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    }
+
                 val activityToSave = Activity(
                     id = state.id,
                     title = title,
@@ -492,11 +704,11 @@ class ActivityViewModel(
                     startTime = state.startTime.trim(),
                     endTime = state.endTime.trim(),
                     location = state.location.trim(),
-                    objectives = state.objectives.trim(),
-                    tools = state.tools.trim(),
-                    responsibleName = state.responsibleName.trim(),
+                    objectivesList = cleanedObjectives,
+                    toolsList = cleanedTools,
+                    responsibleNamesList = cleanedResponsible,
                     status = state.status,
-                    notes = state.notes.trim(),
+                    notesList = cleanedNotes,
                     meetingTopics = cleanedTopics,
                     finalReport = state.finalReport.trim(),
                     collectSubscriptions = state.collectSubscriptions,

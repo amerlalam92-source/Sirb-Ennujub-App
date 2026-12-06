@@ -116,16 +116,24 @@ class ActivityRepositoryImpl(
         if (isChanged(oldActivity.location, activity.location)) {
             changes.add("المكان: من '${oldActivity.location}' إلى '${activity.location}'")
         }
-        if (isChanged(oldActivity.objectives, activity.objectives)) {
+        val oldObjectives = oldActivity.objectivesList.map { it.trim() }.filter { it.isNotEmpty() }
+        val newObjectives = activity.objectivesList.map { it.trim() }.filter { it.isNotEmpty() }
+        if (oldObjectives != newObjectives) {
             changes.add("الأهداف تم تعديلها")
         }
-        if (isChanged(oldActivity.tools, activity.tools)) {
+        val oldTools = oldActivity.toolsList.map { it.trim() }.filter { it.isNotEmpty() }
+        val newTools = activity.toolsList.map { it.trim() }.filter { it.isNotEmpty() }
+        if (oldTools != newTools) {
             changes.add("الوسائل تم تعديلها")
         }
-        if (isChanged(oldActivity.responsibleName, activity.responsibleName)) {
-            changes.add("المسؤول: من '${oldActivity.responsibleName}' إلى '${activity.responsibleName}'")
+        val oldResponsible = oldActivity.responsibleNamesList.map { it.trim() }.filter { it.isNotEmpty() }
+        val newResponsible = activity.responsibleNamesList.map { it.trim() }.filter { it.isNotEmpty() }
+        if (oldResponsible != newResponsible) {
+            changes.add("المسؤول: من '${oldResponsible.joinToString("، ")}' إلى '${newResponsible.joinToString("، ")}'")
         }
-        if (isChanged(oldActivity.notes, activity.notes)) {
+        val oldNotes = oldActivity.notesList.map { it.trim() }.filter { it.isNotEmpty() }
+        val newNotes = activity.notesList.map { it.trim() }.filter { it.isNotEmpty() }
+        if (oldNotes != newNotes) {
             changes.add("الملاحظات تم تعديلها")
         }
         if (isChanged(oldActivity.startTime, activity.startTime)) {

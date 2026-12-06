@@ -382,7 +382,15 @@ class ActivityFirestoreDataSource(
         return Result.success(Unit)
     }
 
-    private fun mapDocumentToActivity(doc: DocumentSnapshot): Activity? {
+    private fun readStringOrList(doc: DocumentSnapshot, field: String): List<String> {
+        val list = doc.safeStringList(field)
+        if (list.isNotEmpty()) return list
+        if (doc.get(field) is List<*>) return emptyList()
+        val fallback = doc.safeString(field).trim()
+        return if (fallback.isNotBlank()) listOf(fallback) else emptyList()
+    }
+
+    internal fun mapDocumentToActivity(doc: DocumentSnapshot): Activity? {
         return try {
             val topicsList = doc.safeStringList("meetingTopics")
             val rawOverride = (doc.get("subscriptionOverride") ?: doc.get("subscriptionAmountOverride")) as? Map<*, *>
@@ -408,11 +416,11 @@ class ActivityFirestoreDataSource(
                 startTime = doc.safeString("startTime"),
                 endTime = doc.safeString("endTime"),
                 location = doc.safeString("location"),
-                objectives = doc.safeString("objectives"),
-                tools = doc.safeString("tools"),
-                responsibleName = doc.safeString("responsibleName"),
+                objectivesList = readStringOrList(doc, "objectives"),
+                toolsList = readStringOrList(doc, "tools"),
+                responsibleNamesList = readStringOrList(doc, "responsibleName"),
                 status = doc.safeString("status", ActivityStatus.PLANNED.key),
-                notes = doc.safeString("notes"),
+                notesList = readStringOrList(doc, "notes"),
                 meetingTopics = topicsList,
                 finalReport = doc.safeString("finalReport"),
                 subscriptionOverride = parsedOverride,
@@ -433,13 +441,17 @@ class ActivityFirestoreDataSource(
         }
     }
 
-    private fun mapActivityToMap(activity: Activity): Map<String, Any?> {
+    internal fun mapActivityToMap(activity: Activity): Map<String, Any?> {
         val isMeeting = activity.activityType.isMeetingType()
         val cleanedTopics = if (isMeeting) {
             activity.meetingTopics.map { it.trim() }.filter { it.isNotBlank() }
         } else {
             emptyList()
         }
+        val cleanedObjectives = activity.objectivesList.map { it.trim() }.filter { it.isNotBlank() }
+        val cleanedTools = activity.toolsList.map { it.trim() }.filter { it.isNotBlank() }
+        val cleanedResponsibleNames = activity.responsibleNamesList.map { it.trim() }.filter { it.isNotBlank() }
+        val cleanedNotes = activity.notesList.map { it.trim() }.filter { it.isNotBlank() }
 
         return hashMapOf(
             "id" to activity.id,
@@ -450,11 +462,11 @@ class ActivityFirestoreDataSource(
             "startTime" to activity.startTime.trim(),
             "endTime" to activity.endTime.trim(),
             "location" to activity.location.trim(),
-            "objectives" to activity.objectives.trim(),
-            "tools" to activity.tools.trim(),
-            "responsibleName" to activity.responsibleName.trim(),
+            "objectives" to cleanedObjectives,
+            "tools" to cleanedTools,
+            "responsibleName" to cleanedResponsibleNames,
             "status" to activity.status,
-            "notes" to activity.notes.trim(),
+            "notes" to cleanedNotes,
             "meetingTopics" to cleanedTopics,
             "finalReport" to activity.finalReport.trim(),
             "subscriptionOverride" to activity.subscriptionOverride,

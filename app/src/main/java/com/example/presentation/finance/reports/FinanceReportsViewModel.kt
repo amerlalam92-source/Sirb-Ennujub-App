@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.ScoutApplication
+import com.example.domain.common.ScoutSorter
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceSubscription
 import com.example.domain.finance.FinanceSummary
@@ -96,7 +97,7 @@ class FinanceReportsViewModel(
                 financeRepository.observeScoutDebts(),
                 scoutsFlow
             ) { transactions, subscriptions, summary, debts, scouts ->
-                val activeScouts = scouts.filter { it.isActive }
+                val activeScouts = ScoutSorter.sortScouts(scouts.filter { it.isActive })
                 _uiState.update {
                     it.copy(
                         allTransactions = transactions.filter { tx -> !tx.isRolledBack },
@@ -169,7 +170,7 @@ class FinanceReportsViewModel(
         } else {
             baseList.filter { it.fullName.lowercase().contains(query) }
         }
-        return finalList.sortedBy { it.fullName }
+        return ScoutSorter.sortScouts(finalList)
     }
 
     fun generateMonthlyPdf(month: Int, year: Int, context: Context) {

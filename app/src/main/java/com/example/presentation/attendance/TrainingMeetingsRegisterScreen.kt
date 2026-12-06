@@ -67,6 +67,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import com.example.presentation.common.AppLocale
+import com.example.domain.common.ScoutSorter
 import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.LocalAppTerms
 import com.example.presentation.common.UserErrorMapper
@@ -326,9 +327,10 @@ fun TrainingMeetingsRegisterScreen(
                             }
 
                             val scouts = remember(chronologicalMeetings) {
-                                chronologicalMeetings.flatMap { it.rows.map { row -> row.scout } }
-                                    .distinctBy { it.id }
-                                    .sortedBy { it.fullName }
+                                ScoutSorter.sortScouts(
+                                    chronologicalMeetings.flatMap { it.rows.map { row -> row.scout } }
+                                        .distinctBy { it.id }
+                                )
                             }
 
                             val meetingAttendanceMap = remember(chronologicalMeetings) {

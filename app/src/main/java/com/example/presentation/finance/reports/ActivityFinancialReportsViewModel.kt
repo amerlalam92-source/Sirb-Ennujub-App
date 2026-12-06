@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityRepository
+import com.example.domain.common.ScoutSorter
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceTransactionType
 import com.example.domain.scout.ScoutRepository
@@ -140,10 +141,10 @@ class ActivityFinancialReportsViewModel(
                     advancePaid = advancePaid,
                     totalPaid = totalPaid
                 )
-            }.sortedWith(
-                compareByDescending<ScoutPaymentDetail> { it.totalPaid }
-                    .thenBy { it.scoutName }
-            )
+            }.sortedWith { a, b ->
+                val paidDiff = b.totalPaid.compareTo(a.totalPaid)
+                if (paidDiff != 0) paidDiff else ScoutSorter.compareNames(a.scoutName, b.scoutName)
+            }
 
             val expenseTransactions = activityTransactions
                 .filter { it.type == FinanceTransactionType.EXPENSE }

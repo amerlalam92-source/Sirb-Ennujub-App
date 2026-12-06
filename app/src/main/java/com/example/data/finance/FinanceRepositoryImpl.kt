@@ -10,6 +10,7 @@ import com.example.data.firestore.safeString
 import com.example.data.log.ActivityLogDataSource
 import com.example.data.scout.ScoutFirestoreDataSource
 import com.example.domain.auth.AuthRepository
+import com.example.domain.common.ScoutSorter
 import com.example.domain.finance.DebtAllocationCalculator
 import com.example.domain.finance.DebtAllocationResult
 import com.example.domain.finance.FinanceMaintenancePolicy
@@ -1928,7 +1929,10 @@ class FinanceRepositoryImpl(
                     totalDebt = totalDebt,
                     unpaidActivitiesCount = unpaidCount
                 )
-            }.sortedByDescending { it.totalDebt }
+            }.sortedWith { a, b ->
+                val debtDiff = b.totalDebt.compareTo(a.totalDebt)
+                if (debtDiff != 0) debtDiff else ScoutSorter.compareNames(a.scoutFullName, b.scoutFullName)
+            }
         }
     }
 

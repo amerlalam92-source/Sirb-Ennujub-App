@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.LocationOn
@@ -44,6 +46,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DropdownMenuItem
@@ -52,9 +55,13 @@ import com.example.presentation.common.AppAlertDialog
 import com.example.presentation.common.AppDatePickerDialog
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -105,6 +112,7 @@ fun ActivityFormScreen(
 ) {
     val terms = LocalAppTerms.current
     val formState by viewModel.formUiState.collectAsStateWithLifecycle()
+    val approvedLeaders by viewModel.approvedLeaders.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
 
     val dateFormatter = remember { com.example.domain.common.AppTimeZone.newDateFormat("yyyy/MM/dd", com.example.presentation.common.AppLocale.AR_DZ) }
@@ -114,6 +122,7 @@ fun ActivityFormScreen(
     var showEndDatePicker by remember { mutableStateOf(false) }
     var showStartTimePicker by remember { mutableStateOf(false) }
     var showEndTimePicker by remember { mutableStateOf(false) }
+    var showLeadersPickerDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(activityId) {
         viewModel.initForm(activityId)
@@ -651,137 +660,158 @@ fun ActivityFormScreen(
                             )
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                        // القائد المسؤول
-                        OutlinedTextField(
-                            value = formState.responsibleName,
-                            onValueChange = viewModel::onFormResponsibleNameChanged,
-                            label = {
-                                Text(
-                                    text = stringResource(id = R.string.activity_responsible_label),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                        // اختيار القادة المسؤولين
+                        Text(
+                            text = stringResource(id = R.string.activity_responsible_plural_label),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                focusManager.clearFocus()
+                                showLeadersPickerDialog = true
                             },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            maxLines = 3,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Text,
-                                imeAction = ImeAction.Next
-                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .testTag("form_activity_responsible_input"),
+                                .heightIn(min = 48.dp)
+                                .testTag("choose_responsible_leaders_button"),
                             shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Group,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(id = R.string.action_choose_responsible_leaders),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+
+                        if (formState.selectedLeaderNames.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("selected_leaders_chips_row"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                formState.selectedLeaderNames.forEach { leaderName ->
+                                    InputChip(
+                                        selected = true,
+                                        onClick = { viewModel.onRemoveSelectedLeader(leaderName) },
+                                        label = {
+                                            Text(
+                                                text = leaderName,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Person,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = stringResource(id = R.string.cancel_action),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        colors = InputChipDefaults.inputChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // قسم أشخاص آخرون (نصوص حرة ديناميكية)
+                        DynamicTextListSection(
+                            title = stringResource(id = R.string.other_responsible_people_label),
+                            icon = Icons.Default.Person,
+                            items = formState.otherResponsibleNames,
+                            itemLabelPrefix = stringResource(id = R.string.label_other_person),
+                            addButtonLabel = "+ ${stringResource(id = R.string.action_add_other_person)}",
+                            onAddItem = viewModel::onAddOtherResponsible,
+                            onUpdateItem = viewModel::onUpdateOtherResponsible,
+                            onRemoveItem = viewModel::onRemoveOtherResponsible,
+                            fieldTagPrefix = "form_other_responsible",
+                            removeTagPrefix = "remove_other_responsible",
+                            addButtonTag = "add_other_responsible_button",
+                            maxLines = 2
                         )
                     }
 
                     // بطاقة 4: الأهداف التربوية والأدوات والملاحظات
                     FormCard(title = stringResource(id = R.string.section_activity_objectives_tools)) {
                         // الأهداف التربوية
-                        OutlinedTextField(
-                            value = formState.objectives,
-                            onValueChange = viewModel::onFormObjectivesChanged,
-                            label = {
-                                Text(
-                                    text = stringResource(id = R.string.activity_objectives_label),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.FactCheck,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            maxLines = 4,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .testTag("form_activity_objectives_input"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                            )
+                        DynamicTextListSection(
+                            title = stringResource(id = R.string.activity_objectives_label),
+                            icon = Icons.AutoMirrored.Filled.FactCheck,
+                            items = formState.objectivesList,
+                            itemLabelPrefix = stringResource(id = R.string.label_objective),
+                            addButtonLabel = "+ ${stringResource(id = R.string.action_add_objective)}",
+                            onAddItem = viewModel::onAddObjective,
+                            onUpdateItem = viewModel::onUpdateObjective,
+                            onRemoveItem = viewModel::onRemoveObjective,
+                            fieldTagPrefix = "form_activity_objective",
+                            removeTagPrefix = "remove_activity_objective",
+                            addButtonTag = "add_objective_button"
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         // الأدوات واللوازم
-                        OutlinedTextField(
-                            value = formState.tools,
-                            onValueChange = viewModel::onFormToolsChanged,
-                            label = {
-                                Text(
-                                    text = stringResource(id = R.string.activity_tools_label),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Handyman,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            maxLines = 4,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .testTag("form_activity_tools_input"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                            )
+                        DynamicTextListSection(
+                            title = stringResource(id = R.string.activity_tools_label),
+                            icon = Icons.Default.Handyman,
+                            items = formState.toolsList,
+                            itemLabelPrefix = stringResource(id = R.string.label_tool),
+                            addButtonLabel = "+ ${stringResource(id = R.string.action_add_tool)}",
+                            onAddItem = viewModel::onAddTool,
+                            onUpdateItem = viewModel::onUpdateTool,
+                            onRemoveItem = viewModel::onRemoveTool,
+                            fieldTagPrefix = "form_activity_tool",
+                            removeTagPrefix = "remove_activity_tool",
+                            addButtonTag = "add_tool_button"
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         // ملاحظات
-                        OutlinedTextField(
-                            value = formState.notes,
-                            onValueChange = viewModel::onFormNotesChanged,
-                            label = {
-                                Text(
-                                    text = stringResource(id = R.string.notes_label),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Notes,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            maxLines = 4,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .testTag("form_activity_notes_input"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                            )
+                        DynamicTextListSection(
+                            title = stringResource(id = R.string.notes_label),
+                            icon = Icons.AutoMirrored.Filled.Notes,
+                            items = formState.notesList,
+                            itemLabelPrefix = stringResource(id = R.string.label_note),
+                            addButtonLabel = "+ ${stringResource(id = R.string.action_add_note)}",
+                            onAddItem = viewModel::onAddNote,
+                            onUpdateItem = viewModel::onUpdateNote,
+                            onRemoveItem = viewModel::onRemoveNote,
+                            fieldTagPrefix = "form_activity_note",
+                            removeTagPrefix = "remove_activity_note",
+                            addButtonTag = "add_note_button"
                         )
                     }
 
@@ -942,6 +972,158 @@ fun ActivityFormScreen(
                 }
             }
         )
+    }
+
+    // حوار اختيار القادة المسؤولين (متعدد)
+    if (showLeadersPickerDialog) {
+        AppAlertDialog(
+            onDismissRequest = { showLeadersPickerDialog = false },
+            modifier = Modifier.testTag("responsible_leaders_picker_dialog"),
+            title = { Text(stringResource(id = R.string.action_choose_responsible_leaders)) },
+            text = {
+                if (approvedLeaders.isEmpty()) {
+                    Text(
+                        text = stringResource(id = R.string.no_approved_leaders_available),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        approvedLeaders.forEach { leader ->
+                            val leaderName = leader.fullName.trim()
+                            val isSelected = leaderName in formState.selectedLeaderNames
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { viewModel.onToggleResponsibleLeader(leaderName) }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .testTag("leader_option_${leader.uid}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { viewModel.onToggleResponsibleLeader(leaderName) }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = leaderName.ifBlank { stringResource(id = R.string.scout_leader_default_title) },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLeadersPickerDialog = false }) {
+                    Text(stringResource(id = R.string.done_action))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DynamicTextListSection(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    items: List<String>,
+    itemLabelPrefix: String,
+    addButtonLabel: String,
+    onAddItem: () -> Unit,
+    onUpdateItem: (Int, String) -> Unit,
+    onRemoveItem: (Int) -> Unit,
+    fieldTagPrefix: String,
+    removeTagPrefix: String,
+    addButtonTag: String,
+    maxLines: Int = 3
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        items.forEachIndexed { index, value ->
+            OutlinedTextField(
+                value = value,
+                onValueChange = { onUpdateItem(index, it) },
+                label = {
+                    Text(
+                        text = "$itemLabelPrefix ${index + 1}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                maxLines = maxLines,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .testTag("${fieldTagPrefix}_$index"),
+                shape = RoundedCornerShape(12.dp),
+                trailingIcon = {
+                    IconButton(
+                        onClick = { onRemoveItem(index) },
+                        modifier = Modifier.testTag("${removeTagPrefix}_$index")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Clear,
+                            contentDescription = stringResource(id = R.string.cancel_action),
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                )
+            )
+        }
+
+        TextButton(
+            onClick = onAddItem,
+            modifier = Modifier
+                .align(Alignment.Start)
+                .heightIn(min = 48.dp)
+                .testTag(addButtonTag)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = addButtonLabel,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }
 

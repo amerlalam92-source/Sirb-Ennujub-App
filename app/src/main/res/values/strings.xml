@@ -150,6 +150,19 @@
     <string name="activity_objectives_label">الأهداف التربوية</string>
     <string name="activity_tools_label">الأدوات واللوازم</string>
     <string name="activity_responsible_label">القائد المسؤول</string>
+    <string name="activity_responsible_plural_label">القادة المسؤولون</string>
+    <string name="action_choose_responsible_leaders">اختيار القادة المسؤولين</string>
+    <string name="no_approved_leaders_available">لا يوجد قادة معتمدون متاحون حالياً</string>
+    <string name="other_responsible_people_label">أشخاص آخرون</string>
+    <string name="action_add_other_person">إضافة شخص آخر</string>
+    <string name="label_other_person">شخص آخر</string>
+    <string name="action_add_objective">إضافة هدف</string>
+    <string name="label_objective">الهدف</string>
+    <string name="action_add_tool">إضافة أداة</string>
+    <string name="label_tool">الأداة</string>
+    <string name="action_add_note">إضافة ملاحظة</string>
+    <string name="label_note">الملاحظة</string>
+    <string name="done_action">تم</string>
     <string name="activity_status_label">حالة النشاط</string>
 
     <!-- فلاتر الأنشطة والعدادات -->

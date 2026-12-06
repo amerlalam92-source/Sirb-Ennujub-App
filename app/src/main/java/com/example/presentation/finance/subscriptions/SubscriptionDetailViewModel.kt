@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.domain.activity.ActivityRepository
 import com.example.domain.auth.AuthRepository
+import com.example.domain.common.ScoutSorter
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceSettings
 import com.example.domain.finance.FinanceSubscription
@@ -75,7 +76,9 @@ class SubscriptionDetailViewModel(
         _isDeletingCollections
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
-        val subs = args[0] as List<FinanceSubscription>
+        val subs = (args[0] as List<FinanceSubscription>).sortedWith { a, b ->
+            ScoutSorter.compareNames(a.scoutFullName, b.scoutFullName)
+        }
         val settings = args[1] as FinanceSettings
         val filter = args[2] as SubscriptionDetailFilter
         val savingId = args[3] as String?

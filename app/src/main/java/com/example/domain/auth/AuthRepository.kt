@@ -2,6 +2,7 @@ package com.example.domain.auth
 
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /**
  * واجهة مستودع المصادقة (Domain Layer)
@@ -18,6 +19,13 @@ interface AuthRepository {
     suspend fun reloadUser(): Result<Boolean>
     fun logout()
     fun observeAllLeaders(): Flow<List<Leader>>
+    fun observeApprovedLeaders(): Flow<List<Leader>> =
+        observeAllLeaders().map { list ->
+            list.filter { it.uid.isNotBlank() && it.status == "approved" }
+                .sortedWith { a, b ->
+                    com.example.domain.common.ScoutSorter.compareNames(a.fullName, b.fullName)
+                }
+        }
     fun observeCurrentLeader(): Flow<Leader?>
     suspend fun getAllLeaders(excludeUid: String): Result<List<Leader>>
     suspend fun getCurrentLeader(): Leader?
