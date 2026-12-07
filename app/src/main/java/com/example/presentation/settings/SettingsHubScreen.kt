@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,7 +53,8 @@ import com.example.presentation.common.replaceCustomWords
 
 /**
  * شاشة مركز الإعدادات الرئيسية (Settings Hub Screen)
- * تجمع أقسام الإعدادات في 4 بطاقات رئيسية مع توجيه للشاشات الفرعية.
+ * يرى القائد العادي الإعدادات العامة (تذكيرات الأنشطة) وإعدادات الحساب فقط،
+ * بينما يرى القائد الرئيسي أيضاً إعدادات التقييم والنقاط والإعدادات المالية وإعدادات القائد الرئيسي.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,12 +62,15 @@ fun SettingsHubScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit,
     onNavigateToGeneralSettings: () -> Unit,
+    onNavigateToEvaluationPointsSettings: () -> Unit = {},
     onNavigateToFinanceSettings: () -> Unit,
     onNavigateToMainLeaderSettings: () -> Unit,
     onNavigateToAccountSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isMainLeader by viewModel.isMainLeader.collectAsStateWithLifecycle()
+    val showMainLeaderSections = isMainLeader || uiState.isMainLeader
     val terms = LocalAppTerms.current
 
     Scaffold(
@@ -95,12 +100,12 @@ fun SettingsHubScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // البطاقة 1: إعدادات التنقيط والتقييم وتذكيرات الأنشطة
+            // 1. الإعدادات العامة (تذكيرات الأنشطة) — متاحة لجميع القادة
             item {
                 SettingsCategoryCard(
-                    title = "إعدادات التنقيط والتقييم",
-                    subtitle = "سلم درجات الحضور، نقاط الشارات، معايير تقييم القادة، وتذكيرات الأنشطة",
-                    icon = Icons.Default.Assessment,
+                    title = stringResource(id = R.string.settings_general_title),
+                    subtitle = stringResource(id = R.string.settings_general_subtitle),
+                    icon = Icons.Default.NotificationsActive,
                     iconContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                     iconTint = MaterialTheme.colorScheme.primary,
                     testTag = "settings_card_general",
@@ -108,24 +113,37 @@ fun SettingsHubScreen(
                 )
             }
 
-            // البطاقة 2: الإعدادات المالية
-            item {
-                SettingsCategoryCard(
-                    title = "الإعدادات المالية",
-                    subtitle = "رسوم اشتراكات الحضور والتأخير والغياب، والرصيد الافتتاحي والعملة",
-                    icon = Icons.Default.AttachMoney,
-                    iconContainerColor = Color(0xFF2E7D32).copy(alpha = 0.16f),
-                    iconTint = Color(0xFF2E7D32),
-                    testTag = "settings_card_finance",
-                    onClick = onNavigateToFinanceSettings
-                )
-            }
-
-            // البطاقة 3: إعدادات القائد الرئيسي (تظهر فقط إذا كان القائد رئيسياً)
-            if (isMainLeader) {
+            // 2. إعدادات التقييم والنقاط — للقائد الرئيسي فقط
+            if (showMainLeaderSections) {
                 item {
                     SettingsCategoryCard(
-                        title = "إعدادات القائد الرئيسي",
+                        title = stringResource(id = R.string.settings_eval_points_title),
+                        subtitle = stringResource(id = R.string.settings_eval_points_subtitle),
+                        icon = Icons.Default.Assessment,
+                        iconContainerColor = Color(0xFF00796B).copy(alpha = 0.16f),
+                        iconTint = Color(0xFF00796B),
+                        testTag = "settings_card_evaluation_points",
+                        onClick = onNavigateToEvaluationPointsSettings
+                    )
+                }
+
+                // 3. الإعدادات المالية — للقائد الرئيسي فقط
+                item {
+                    SettingsCategoryCard(
+                        title = stringResource(id = R.string.settings_finance_title),
+                        subtitle = stringResource(id = R.string.settings_finance_subtitle),
+                        icon = Icons.Default.AttachMoney,
+                        iconContainerColor = Color(0xFF2E7D32).copy(alpha = 0.16f),
+                        iconTint = Color(0xFF2E7D32),
+                        testTag = "settings_card_finance",
+                        onClick = onNavigateToFinanceSettings
+                    )
+                }
+
+                // 4. إعدادات القائد الرئيسي — للقائد الرئيسي فقط
+                item {
+                    SettingsCategoryCard(
+                        title = stringResource(id = R.string.settings_main_leader_title),
                         subtitle = replaceCustomWords(
                             "تخصيص شعار ${terms.groupNameDefinite}، تعديل المصطلحات المخصصة، وإدارة قادة ${terms.groupNameDefinite}",
                             terms
@@ -139,11 +157,11 @@ fun SettingsHubScreen(
                 }
             }
 
-            // البطاقة 4: إعدادات الحساب
+            // 5. إعدادات الحساب — متاحة لجميع القادة
             item {
                 SettingsCategoryCard(
-                    title = "إعدادات الحساب",
-                    subtitle = "بيانات القائد الشخصية، تعديل كلمة المرور، ومعلومات التسجيل",
+                    title = stringResource(id = R.string.settings_account_title),
+                    subtitle = stringResource(id = R.string.settings_account_subtitle),
                     icon = Icons.Default.ManageAccounts,
                     iconContainerColor = Color(0xFF1565C0).copy(alpha = 0.16f),
                     iconTint = Color(0xFF1565C0),
@@ -184,7 +202,6 @@ private fun SettingsCategoryCard(
                 .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // حاوية الأيقونة
             Box(
                 modifier = Modifier
                     .size(56.dp)
@@ -202,7 +219,6 @@ private fun SettingsCategoryCard(
 
             Spacer(modifier = Modifier.width(16.dp))
 
-            // النصوص والمعلومات
             Column(
                 modifier = Modifier.weight(1f)
             ) {
@@ -226,7 +242,6 @@ private fun SettingsCategoryCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // سهم التنقل
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
                 contentDescription = null,

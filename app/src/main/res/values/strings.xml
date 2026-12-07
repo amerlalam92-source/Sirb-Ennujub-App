@@ -1193,6 +1193,17 @@
     <string name="reminder_body_with_time_format">%1$s — %2$s</string>
     <string name="reminder_grouped_title_format">لديك %1$d أنشطة قادمة</string>
     <string name="reminder_grouped_body">افتح التطبيق لعرض تفاصيل الأنشطة القادمة</string>
+
+    <!-- عناوين وأوصاف شاشات الإعدادات -->
+    <string name="settings_general_title">الإعدادات العامة</string>
+    <string name="settings_general_subtitle">تذكيرات الأنشطة القادمة وتفضيلات الإشعارات المحلية</string>
+    <string name="settings_eval_points_title">إعدادات التقييم والنقاط</string>
+    <string name="settings_eval_points_subtitle">سلم درجات الحضور، نقاط الشارات، ومعايير تقييم القادة</string>
+    <string name="settings_finance_title">الإعدادات المالية</string>
+    <string name="settings_finance_subtitle">رسوم اشتراكات الحضور والتأخير والغياب، والرصيد الافتتاحي والعملة</string>
+    <string name="settings_main_leader_title">إعدادات القائد الرئيسي</string>
+    <string name="settings_account_title">إعدادات الحساب</string>
+    <string name="settings_account_subtitle">بيانات القائد الشخصية، تعديل كلمة المرور، ومعلومات التسجيل</string>
 </resources>
 
 

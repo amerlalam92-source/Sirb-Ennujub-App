@@ -60,6 +60,9 @@ data class SettingsUiState(
     val isSaving: Boolean = false,
     val isSavingTerms: Boolean = false,
 
+    // صلاحية القائد الرئيسي
+    val isMainLeader: Boolean = false,
+
     // تذكيرات الأنشطة القادمة
     val remindersEnabled: Boolean = false,
     val remindDayBefore: Boolean = true,

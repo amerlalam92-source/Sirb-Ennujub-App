@@ -80,7 +80,9 @@ class SettingsViewModel(
         // مراقبة حالة القائد الحالي (هل هو قائد رئيسي)
         viewModelScope.launch {
             authRepository.observeCurrentLeader().collect { leader ->
-                _isMainLeader.value = leader?.isMainLeader == true
+                val isMain = leader?.isMainLeader == true
+                _isMainLeader.value = isMain
+                _uiState.update { it.copy(isMainLeader = isMain) }
             }
         }
         // مراقبة الكلمات والمصطلحات المخصصة

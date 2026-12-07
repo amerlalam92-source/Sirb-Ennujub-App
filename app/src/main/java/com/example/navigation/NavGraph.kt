@@ -57,6 +57,7 @@ import androidx.compose.runtime.remember
 import com.example.presentation.settings.SettingsHubScreen
 import com.example.presentation.settings.SettingsViewModel
 import com.example.presentation.settings.screens.AccountSettingsScreen
+import com.example.presentation.settings.screens.EvaluationPointsSettingsScreen
 import com.example.presentation.settings.screens.FinanceSettingsScreen
 import com.example.presentation.settings.screens.GeneralSettingsScreen
 import com.example.presentation.settings.screens.MainLeaderSettingsScreen
@@ -120,6 +121,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val SETTINGS_HUB = "settings_hub"
     const val SETTINGS_GENERAL = "settings_general"
+    const val SETTINGS_EVALUATION_POINTS = "settings_evaluation_points"
     const val SETTINGS_FINANCE = "settings_finance"
     const val SETTINGS_MAIN_LEADER = "settings_main_leader"
     const val SETTINGS_ACCOUNT = "settings_account"
@@ -673,6 +675,9 @@ fun ScoutNavGraph(
                 onNavigateToGeneralSettings = {
                     navController.navigate(Routes.SETTINGS_GENERAL)
                 },
+                onNavigateToEvaluationPointsSettings = {
+                    navController.navigate(Routes.SETTINGS_EVALUATION_POINTS)
+                },
                 onNavigateToFinanceSettings = {
                     navController.navigate(Routes.SETTINGS_FINANCE)
                 },
@@ -719,6 +724,9 @@ fun ScoutNavGraph(
                 onNavigateToGeneralSettings = {
                     navController.navigate(Routes.SETTINGS_GENERAL)
                 },
+                onNavigateToEvaluationPointsSettings = {
+                    navController.navigate(Routes.SETTINGS_EVALUATION_POINTS)
+                },
                 onNavigateToFinanceSettings = {
                     navController.navigate(Routes.SETTINGS_FINANCE)
                 },
@@ -734,7 +742,8 @@ fun ScoutNavGraph(
         // الشاشات الفرعية للإعدادات - تشارك نفس كائن SettingsViewModel مع SettingsHubScreen
         composable(Routes.SETTINGS_GENERAL) { backStackEntry ->
             val parentEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(Routes.SETTINGS_HUB)
+                runCatching { navController.getBackStackEntry(Routes.SETTINGS_HUB) }
+                    .getOrElse { backStackEntry }
             }
             val settingsViewModel: SettingsViewModel = viewModel(
                 viewModelStoreOwner = parentEntry,
@@ -767,9 +776,46 @@ fun ScoutNavGraph(
             )
         }
 
+        composable(Routes.SETTINGS_EVALUATION_POINTS) { backStackEntry ->
+            val parentEntry = remember(backStackEntry) {
+                runCatching { navController.getBackStackEntry(Routes.SETTINGS_HUB) }
+                    .getOrElse { backStackEntry }
+            }
+            val settingsViewModel: SettingsViewModel = viewModel(
+                viewModelStoreOwner = parentEntry,
+                factory = SettingsViewModel.Factory(
+                    observePointsSettingsUseCase = appContainer.observePointsSettingsUseCase,
+                    updatePointsSettingsUseCase = appContainer.updatePointsSettingsUseCase,
+                    financeRepository = appContainer.financeRepository,
+                    observeCriteriaUseCase = appContainer.observeCriteriaUseCase,
+                    addCriteriaUseCase = appContainer.addCriteriaUseCase,
+                    archiveCriteriaUseCase = appContainer.archiveCriteriaUseCase,
+                    deleteCriteriaUseCase = appContainer.deleteCriteriaUseCase,
+                    authRepository = appContainer.authRepository,
+                    brandingRepository = appContainer.brandingRepository,
+                    termsRepository = appContainer.termsRepository,
+                    activityRepository = appContainer.activityRepository,
+                    reminderPreferences = appContainer.reminderPreferences,
+                    reminderScheduler = appContainer.activityReminderScheduler,
+                    notificationsAllowedProvider = {
+                        com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
+                            navController.context
+                        )
+                    }
+                )
+            )
+            EvaluationPointsSettingsScreen(
+                viewModel = settingsViewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
         composable(Routes.SETTINGS_FINANCE) { backStackEntry ->
             val parentEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(Routes.SETTINGS_HUB)
+                runCatching { navController.getBackStackEntry(Routes.SETTINGS_HUB) }
+                    .getOrElse { backStackEntry }
             }
             val settingsViewModel: SettingsViewModel = viewModel(
                 viewModelStoreOwner = parentEntry,
@@ -804,7 +850,8 @@ fun ScoutNavGraph(
 
         composable(Routes.SETTINGS_MAIN_LEADER) { backStackEntry ->
             val parentEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(Routes.SETTINGS_HUB)
+                runCatching { navController.getBackStackEntry(Routes.SETTINGS_HUB) }
+                    .getOrElse { backStackEntry }
             }
             val settingsViewModel: SettingsViewModel = viewModel(
                 viewModelStoreOwner = parentEntry,
@@ -842,7 +889,8 @@ fun ScoutNavGraph(
 
         composable(Routes.SETTINGS_ACCOUNT) { backStackEntry ->
             val parentEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(Routes.SETTINGS_HUB)
+                runCatching { navController.getBackStackEntry(Routes.SETTINGS_HUB) }
+                    .getOrElse { backStackEntry }
             }
             val settingsViewModel: SettingsViewModel = viewModel(
                 viewModelStoreOwner = parentEntry,

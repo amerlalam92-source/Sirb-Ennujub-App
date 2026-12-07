@@ -1,5 +1,6 @@
 package com.example.data.auth
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.util.Log
@@ -7,7 +8,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 
@@ -16,10 +16,19 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
  */
 class GoogleSignInHelper(private val context: Context) {
 
+    @SuppressLint("DiscouragedApi")
     suspend fun getGoogleIdToken(activity: Activity): Result<String> {
-        val credentialManager = CredentialManager.create(activity)
-        val webClientId = context.getString(R.string.default_web_client_id)
+        val webClientIdRes = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        val webClientId = if (webClientIdRes != 0) context.getString(webClientIdRes) else ""
+        if (webClientId.isBlank()) {
+            return Result.failure(IllegalStateException("إعدادات تسجيل الدخول بحساب Google غير متوفرة"))
+        }
 
+        val credentialManager = CredentialManager.create(activity)
         val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId)
             .build()
 
