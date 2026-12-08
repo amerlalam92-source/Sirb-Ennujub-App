@@ -2,8 +2,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isSignedIn() { return request.auth != null; }
-    function isApprovedLeader() { return isSignedIn() && exists(/databases/$(database)/documents/leaders/$(request.auth.uid)) && get(/databases/$(database)/documents/leaders/$(request.auth.uid)).data.status == 'approved'; }
-    function isApprovedMainLeader() { return isApprovedLeader() && get(/databases/$(database)/documents/leaders/$(request.auth.uid)).data.isMainLeader == true; }
+    function isApprovedLeader() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/leaders/$(request.auth.uid))
+        && get(/databases/$(database)/documents/leaders/$(request.auth.uid)).data.get('status', '') == 'approved';
+    }
+    function isApprovedMainLeader() {
+      return isApprovedLeader()
+        && get(/databases/$(database)/documents/leaders/$(request.auth.uid)).data.get('isMainLeader', false) == true;
+    }
     function isAuditTxType(t) { return t.lower() in ['debt_payment', 'advance_payment']; }
     function validNewTx(d) {
       return d.keys().hasOnly(['id', 'type', 'amount', 'date', 'description', 'category', 'source', 'scoutId', 'relatedActivityId', 'unitId', 'createdAt', 'createdBy', 'createdByName', 'isRolledBack', 'updatedAt'])
@@ -35,11 +42,25 @@ service cloud.firestore {
       allow delete: if (isSignedIn() && request.auth.uid == uid && !isApprovedMainLeader()) || (isApprovedMainLeader() && request.auth.uid != uid);
     }
     match /settings/app_update { allow read: if isSignedIn(); allow write: if false; }
-    match /settings/{docId} { allow read: if isApprovedLeader(); allow create: if (isApprovedLeader() && docId == 'attendance_points') || (isApprovedMainLeader() && docId in ['branding', 'custom_terms']); allow update, delete: if isApprovedMainLeader() && docId in ['attendance_points', 'branding', 'custom_terms']; }
-    match /activity_log/{docId} { allow read: if isApprovedLeader(); allow create: if isApprovedLeader() && request.resource.data.userId == request.auth.uid && validLog(request.resource.data); allow update: if false; allow delete: if isApprovedMainLeader(); }
+    match /settings/{docId} {
+      allow read: if isApprovedLeader();
+      allow create: if (isApprovedLeader() && docId == 'attendance_points') || (isApprovedMainLeader() && docId in ['branding', 'custom_terms']);
+      allow update, delete: if isApprovedMainLeader() && docId in ['attendance_points', 'branding', 'custom_terms'];
+    }
+    match /activity_log/{docId} {
+      allow read: if isApprovedLeader();
+      allow create: if isApprovedLeader() && request.resource.data.userId == request.auth.uid && validLog(request.resource.data);
+      allow update: if false;
+      allow delete: if isApprovedMainLeader();
+    }
     match /scouts/{scoutId} { allow read, write: if isApprovedLeader(); }
-    match /activities/{activityId} { allow read, create, update: if isApprovedLeader(); allow delete: if isApprovedMainLeader(); match /attendance/{attendanceId} { allow read, write: if isApprovedLeader(); } }
-    match /{path=**}/attendance/{attendanceId} { allow read: if isApprovedLeader(); }
+    match /activities/{activityId} {
+      allow read: if isApprovedLeader();
+      allow create, update: if isApprovedLeader();
+      allow delete: if isApprovedMainLeader();
+      match /attendance/{attendanceId} { allow read, write: if isApprovedLeader(); }
+    }
+    match /{wildcard=**}/attendance/{attendanceId} { allow read: if isApprovedLeader(); }
     match /progress_requirements/{docId} { allow read, write: if isApprovedLeader(); }
     match /scout_progress/{docId} { allow read, write: if isApprovedLeader(); }
     match /scout_badges/{docId} { allow read, write: if isApprovedLeader(); }
@@ -55,8 +76,16 @@ service cloud.firestore {
       allow update: if isApprovedLeader() && (isAuditTxType(resource.data.get('type', '')) ? auditTxUpdateOk() : editableTxUpdateOk());
       allow delete: if isApprovedLeader() && (!isAuditTxType(resource.data.get('type', '')) || isApprovedMainLeader());
     }
-    match /finance_subscriptions/{docId} { allow read, create, update: if isApprovedLeader(); allow delete: if isApprovedMainLeader(); }
-    match /finance_settings/{docId} { allow read: if isApprovedLeader(); allow create: if isApprovedLeader() && docId == 'defaults'; allow update, delete: if isApprovedMainLeader() && docId == 'defaults'; }
+    match /finance_subscriptions/{docId} {
+      allow read: if isApprovedLeader();
+      allow create, update: if isApprovedLeader();
+      allow delete: if isApprovedMainLeader();
+    }
+    match /finance_settings/{docId} {
+      allow read: if isApprovedLeader();
+      allow create: if isApprovedLeader() && docId == 'defaults';
+      allow update, delete: if isApprovedMainLeader() && docId == 'defaults';
+    }
     match /evaluation_criteria/{docId} { allow read, write: if isApprovedLeader(); }
     match /evaluations/{docId} { allow read, write: if isApprovedLeader(); }
     match /{document=**} { allow read, write: if false; }
