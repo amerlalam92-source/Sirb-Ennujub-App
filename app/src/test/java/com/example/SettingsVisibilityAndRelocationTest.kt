@@ -15,7 +15,10 @@ import com.example.domain.attendance.usecases.ObservePointsSettingsUseCase
 import com.example.domain.attendance.usecases.UpdatePointsSettingsUseCase
 import com.example.domain.auth.AuthRepository
 import com.example.domain.auth.Leader
+import com.example.domain.evaluation.CriteriaType
+import com.example.domain.evaluation.EvaluationCriteria
 import com.example.domain.evaluation.EvaluationRepository
+import com.example.domain.evaluation.ScoutEvaluation
 import com.example.domain.evaluation.usecases.AddCriteriaUseCase
 import com.example.domain.evaluation.usecases.ArchiveCriteriaUseCase
 import com.example.domain.evaluation.usecases.DeleteCriteriaUseCase
@@ -25,6 +28,7 @@ import com.example.domain.finance.FinanceSettings
 import com.example.domain.settings.BrandingRepository
 import com.example.domain.settings.CustomTerms
 import com.example.domain.settings.TermsRepository
+import com.example.presentation.settings.SettingsEvent
 import com.example.presentation.settings.SettingsHubScreen
 import com.example.presentation.settings.SettingsViewModel
 import com.example.presentation.settings.screens.EvaluationPointsSettingsScreen
@@ -34,11 +38,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -74,7 +80,8 @@ class SettingsVisibilityAndRelocationTest {
         isMainLeader: Boolean,
         attendanceRepo: AttendanceRepository = mock(AttendanceRepository::class.java),
         financeRepo: FinanceRepository = mock(FinanceRepository::class.java),
-        termsRepo: TermsRepository = FakeTermsRepository()
+        termsRepo: TermsRepository = FakeTermsRepository(),
+        evalRepo: EvaluationRepository = FakeEvaluationRepository()
     ): SettingsViewModel {
         val leader = Leader(
             uid = "leader-1",
@@ -85,8 +92,6 @@ class SettingsVisibilityAndRelocationTest {
         val authRepo = FakeAuthRepository(leader)
         `when`(attendanceRepo.observePointsSettings()).thenReturn(flowOf(AttendancePointsSettings()))
         `when`(financeRepo.observeSettings()).thenReturn(flowOf(FinanceSettings()))
-        val evalRepo = mock(EvaluationRepository::class.java)
-        `when`(evalRepo.observeCriteria()).thenReturn(flowOf(emptyList()))
         val brandingRepo = mock(BrandingRepository::class.java)
         val activityRepo = mock(ActivityRepository::class.java)
 
@@ -213,6 +218,113 @@ class SettingsVisibilityAndRelocationTest {
         verify(attendanceRepo, never()).updatePointsSettings(AttendancePointsSettings())
         verify(financeRepo, never()).updateSettings(FinanceSettings())
         assertFalse(termsRepo.updateCalled)
+    }
+
+    @Test
+    fun `normal leader calling criteria mutations never invokes criteria use cases or toggles saving flags`() = runTest {
+        val evalRepo = FakeEvaluationRepository()
+        val viewModel = createViewModel(
+            isMainLeader = false,
+            evalRepo = evalRepo
+        )
+        val emittedEvents = mutableListOf<SettingsEvent>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.events.collect { emittedEvents.add(it) }
+        }
+
+        val criterion = EvaluationCriteria(id = "c-1", name = "انضباط", maxScore = 10)
+        viewModel.addCriteria("معيار جديد", 10, CriteriaType.LEADER_CRITERIA)
+        assertFalse(viewModel.uiState.value.isSavingCriteria)
+
+        viewModel.onDeleteCriteriaClicked(criterion)
+        viewModel.onDeleteCriteriaConfirmed()
+        assertFalse(viewModel.uiState.value.isDeletingCriteria)
+
+        viewModel.archiveOrDeleteCriteria("c-2")
+        assertFalse(viewModel.uiState.value.isDeletingCriteria)
+
+        assertTrue(evalRepo.addedCriteria.isEmpty())
+        assertTrue(evalRepo.archivedIds.isEmpty())
+        assertTrue(evalRepo.deletedIds.isEmpty())
+        assertEquals(
+            listOf(
+                SettingsEvent.ShowMessage("هذا الإجراء متاح للقائد الرئيسي فقط"),
+                SettingsEvent.ShowMessage("هذا الإجراء متاح للقائد الرئيسي فقط"),
+                SettingsEvent.ShowMessage("هذا الإجراء متاح للقائد الرئيسي فقط")
+            ),
+            emittedEvents
+        )
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `main leader calling criteria mutations invokes add, archive, and delete use cases`() = runTest {
+        val evalRepo = FakeEvaluationRepository()
+        val viewModel = createViewModel(
+            isMainLeader = true,
+            evalRepo = evalRepo
+        )
+
+        viewModel.addCriteria("معيار جديد", 15, CriteriaType.LEADER_CRITERIA)
+        assertEquals(1, evalRepo.addedCriteria.size)
+        assertEquals("معيار جديد", evalRepo.addedCriteria.first().name)
+        assertEquals(15, evalRepo.addedCriteria.first().maxScore)
+
+        val criterion = EvaluationCriteria(id = "c-1", name = "انضباط", maxScore = 10)
+        viewModel.onDeleteCriteriaClicked(criterion)
+        viewModel.onDeleteCriteriaConfirmed()
+        assertEquals(listOf("c-1"), evalRepo.archivedIds)
+        assertTrue(evalRepo.deletedIds.isEmpty())
+
+        evalRepo.archiveResult = Result.failure(IllegalStateException("archive failed"))
+        viewModel.archiveOrDeleteCriteria("c-2")
+        assertEquals(listOf("c-1", "c-2"), evalRepo.archivedIds)
+        assertEquals(listOf("c-2"), evalRepo.deletedIds)
+    }
+
+    private class FakeEvaluationRepository : EvaluationRepository {
+        val addedCriteria = mutableListOf<EvaluationCriteria>()
+        val archivedIds = mutableListOf<String>()
+        val deletedIds = mutableListOf<String>()
+        var archiveResult: Result<Unit> = Result.success(Unit)
+        var deleteResult: Result<Unit> = Result.success(Unit)
+
+        override fun observeCriteria(): Flow<List<EvaluationCriteria>> = flowOf(emptyList())
+
+        override suspend fun addCriteria(criteria: EvaluationCriteria): Result<Unit> {
+            addedCriteria.add(criteria)
+            return Result.success(Unit)
+        }
+
+        override suspend fun updateCriteria(criteria: EvaluationCriteria): Result<Unit> = Result.success(Unit)
+
+        override suspend fun archiveCriteria(id: String): Result<Unit> {
+            archivedIds.add(id)
+            return archiveResult
+        }
+
+        override suspend fun deleteCriteria(id: String): Result<Unit> {
+            deletedIds.add(id)
+            return deleteResult
+        }
+
+        override suspend fun saveEvaluation(evaluation: ScoutEvaluation): Result<Unit> = Result.success(Unit)
+
+        override suspend fun deleteEvaluation(id: String): Result<Unit> = Result.success(Unit)
+
+        override fun getEvaluationsForActivity(activityId: String): Flow<List<ScoutEvaluation>> = flowOf(emptyList())
+
+        override fun getEvaluationsForActivityByLeader(
+            activityId: String,
+            leaderId: String
+        ): Flow<List<ScoutEvaluation>> = flowOf(emptyList())
+
+        override fun getEvaluationsForScout(scoutId: String): Flow<List<ScoutEvaluation>> = flowOf(emptyList())
+
+        override fun observeAllEvaluations(): Flow<List<ScoutEvaluation>> = flowOf(emptyList())
+
+        override suspend fun deleteAllActivityEvaluations(): Result<Unit> = Result.success(Unit)
     }
 
     private class FakeTermsRepository : TermsRepository {

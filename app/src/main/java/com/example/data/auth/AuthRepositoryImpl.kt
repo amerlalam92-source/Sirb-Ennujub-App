@@ -6,15 +6,20 @@ import com.example.data.common.ListenerFallbackState
 import com.example.data.firestore.safeBoolean
 import com.example.data.firestore.safeNullableString
 import com.example.data.firestore.safeString
+import com.example.domain.auth.AccountDeletionPlan
+import com.example.domain.auth.AccountDeletionPolicy
 import com.example.domain.auth.AuthRepository
 import com.example.domain.auth.Leader
+import com.example.domain.auth.LeadershipTransferPolicy
+import com.example.domain.auth.RecentLoginPolicy
+import com.example.domain.common.UserFacingException
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
-import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -373,40 +378,123 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun updateMainLeader(newLeaderId: String): Result<Unit> {
-        return toggleMainLeader(newLeaderId, true)
+        val currentUid = dataSource.currentUser?.uid
+            ?: return Result.failure(UserFacingException("المستخدم غير مسجل"))
+        val currentRef = firestore.collection(LeaderFields.COLLECTION_LEADERS).document(currentUid)
+        val targetRef = firestore.collection(LeaderFields.COLLECTION_LEADERS).document(newLeaderId)
+        return try {
+            firestore.runTransaction { tx ->
+                val currentSnap = tx.get(currentRef)
+                val targetSnap = tx.get(targetRef)
+
+                val currentIsApproved = currentSnap.exists() &&
+                    currentSnap.safeString(LeaderFields.STATUS) == LeaderFields.STATUS_APPROVED
+                val currentIsMain = currentSnap.exists() &&
+                    currentSnap.safeBoolean(LeaderFields.IS_MAIN_LEADER, false)
+                val targetExists = targetSnap.exists()
+                val targetStatus = if (targetExists) targetSnap.safeString(LeaderFields.STATUS) else null
+
+                val validation = LeadershipTransferPolicy.validate(
+                    currentUid = currentUid,
+                    currentIsApproved = currentIsApproved,
+                    currentIsMain = currentIsMain,
+                    targetUid = newLeaderId,
+                    targetExists = targetExists,
+                    targetStatus = targetStatus
+                )
+                validation.exceptionOrNull()?.let { throw it }
+
+                tx.update(targetRef, mapOf(LeaderFields.IS_MAIN_LEADER to true))
+                tx.update(currentRef, mapOf(LeaderFields.IS_MAIN_LEADER to false))
+                null
+            }.await()
+            cachedLeader = null
+            Log.d(TAG, "Transferred main leader from $currentUid to $newLeaderId")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UserFacingException) {
+            Log.w(TAG, "Leadership transfer rejected for $currentUid -> $newLeaderId", e)
+            Result.failure(e)
+        } catch (e: Exception) {
+            val userFacing = e.cause as? UserFacingException
+            if (userFacing != null) {
+                Log.w(TAG, "Leadership transfer rejected for $currentUid -> $newLeaderId", userFacing)
+                Result.failure(userFacing)
+            } else {
+                Log.e(TAG, "Failed to transfer main leader from $currentUid to $newLeaderId", e)
+                Result.failure(e)
+            }
+        }
     }
 
+    /** تحذف حساب القائد وفق [AccountDeletionPlan.ORDERED_STEPS] مع حفظ سجلات activity_log عمداً لأغراض التدقيق. */
     override suspend fun deleteAccount(user: FirebaseUser): Result<Unit> {
         val uid = user.uid
+
+        val leader = getCurrentLeader()
+        if (AccountDeletionPolicy.decide(leader?.isMainLeader == true) is AccountDeletionPolicy.Decision.RequireTransfer) {
+            return Result.failure(UserFacingException(AccountDeletionPolicy.REQUIRE_TRANSFER_MESSAGE))
+        }
+
+        val tokenResult = try {
+            user.getIdToken(false).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to read ID token auth timestamp for $uid", e)
+            return Result.failure(e)
+        }
+
+        val authTimestampMillis = tokenResult.authTimestamp * 1000L
+        if (!RecentLoginPolicy.isRecentEnough(authTimestampMillis, System.currentTimeMillis())) {
+            return Result.failure(UserFacingException("يرجى تسجيل الخروج والدخول مرة أخرى قبل الحذف."))
+        }
+
         return try {
-            val docsToDelete = mutableListOf<DocumentReference>()
-            docsToDelete.add(firestore.collection(LeaderFields.COLLECTION_LEADERS).document(uid))
+            for (step in AccountDeletionPlan.ORDERED_STEPS) {
+                when (step) {
+                    AccountDeletionPlan.Step.CLEAN_EVALUATIONS -> {
+                        for (collectionName in AccountDeletionPlan.COLLECTIONS_TO_CLEAN) {
+                            try {
+                                val docs = firestore.collection(collectionName)
+                                    .whereEqualTo("leaderId", uid)
+                                    .get()
+                                    .await()
+                                docs.documents.map { it.reference }.chunked(400).forEach { chunk ->
+                                    val batch = firestore.batch()
+                                    chunk.forEach { docRef -> batch.delete(docRef) }
+                                    batch.commit().await()
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Best-effort cleanup skipped for $collectionName uid=$uid", e)
+                            }
+                        }
+                    }
 
-            val evals = firestore.collection("evaluations")
-                .whereEqualTo("leaderId", uid)
-                .get()
-                .await()
-            docsToDelete.addAll(evals.documents.map { it.reference })
+                    AccountDeletionPlan.Step.DELETE_LEADER_DOCUMENT -> {
+                        firestore.collection(LeaderFields.COLLECTION_LEADERS)
+                            .document(uid)
+                            .delete()
+                            .await()
+                    }
 
-            val logs = firestore.collection("activity_log")
-                .whereEqualTo("userId", uid)
-                .get()
-                .await()
-            docsToDelete.addAll(logs.documents.map { it.reference })
-
-            docsToDelete.chunked(400).forEach { chunk ->
-                val batch = firestore.batch()
-                chunk.forEach { docRef -> batch.delete(docRef) }
-                batch.commit().await()
+                    AccountDeletionPlan.Step.DELETE_AUTH_USER -> {
+                        user.delete().await()
+                    }
+                }
             }
 
-            user.delete().await()
             cachedLeader = null
             onLogout?.invoke()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: FirebaseAuthRecentLoginRequiredException) {
             Log.w(TAG, "Recent login required to delete account for $uid", e)
-            Result.failure(Exception("يرجى تسجيل الخروج والدخول مرة أخرى قبل الحذف."))
+            Result.failure(UserFacingException("يرجى تسجيل الخروج والدخول مرة أخرى قبل الحذف.", e))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to delete account for $uid", e)
             Result.failure(e)

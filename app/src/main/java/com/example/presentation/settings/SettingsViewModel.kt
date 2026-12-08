@@ -7,6 +7,7 @@ import com.example.domain.activity.ActivityRepository
 import com.example.domain.attendance.AttendancePointsSettings
 import com.example.domain.attendance.usecases.ObservePointsSettingsUseCase
 import com.example.domain.attendance.usecases.UpdatePointsSettingsUseCase
+import com.example.domain.auth.AccountDeletionPolicy
 import com.example.domain.auth.AuthRepository
 import com.example.domain.evaluation.CriteriaType
 import com.example.domain.evaluation.EvaluationCriteria
@@ -270,6 +271,12 @@ class SettingsViewModel(
     }
 
     fun addCriteria(name: String, maxScore: Int, type: CriteriaType) {
+        if (!_isMainLeader.value) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("هذا الإجراء متاح للقائد الرئيسي فقط"))
+            }
+            return
+        }
         if (name.isBlank()) return
         viewModelScope.launchGuarded(actionGuard, "add_criteria") {
             _uiState.update { it.copy(isSavingCriteria = true) }
@@ -308,6 +315,12 @@ class SettingsViewModel(
     }
 
     fun onDeleteCriteriaConfirmed() {
+        if (!_isMainLeader.value) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("هذا الإجراء متاح للقائد الرئيسي فقط"))
+            }
+            return
+        }
         val target = _uiState.value.pendingDeleteCriteria ?: return
         archiveOrDeleteCriteria(target.id) {
             _uiState.update { it.copy(pendingDeleteCriteria = null) }
@@ -320,6 +333,12 @@ class SettingsViewModel(
     }
 
     fun archiveOrDeleteCriteria(criterionId: String, onFinished: () -> Unit = {}) {
+        if (!_isMainLeader.value) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("هذا الإجراء متاح للقائد الرئيسي فقط"))
+            }
+            return
+        }
         viewModelScope.launchGuarded(actionGuard, "delete_criteria_$criterionId") {
             _uiState.update { it.copy(isDeletingCriteria = true) }
             try {
@@ -540,6 +559,14 @@ class SettingsViewModel(
     fun onConfirmDelete(newLeaderId: String? = null) {
         val currentUser = authRepository.currentUser ?: return
         viewModelScope.launchGuarded(actionGuard, "delete_account") {
+            val leader = authRepository.getCurrentLeader()
+            if (AccountDeletionPolicy.decide(leader?.isMainLeader == true) is AccountDeletionPolicy.Decision.RequireTransfer &&
+                newLeaderId == null
+            ) {
+                _events.emit(SettingsEvent.ShowMessage(AccountDeletionPolicy.REQUIRE_TRANSFER_MESSAGE))
+                return@launchGuarded
+            }
+
             _uiState.update {
                 it.copy(
                     isDeletingAccount = true,
@@ -547,6 +574,7 @@ class SettingsViewModel(
                     showTransferLeadershipDialog = false
                 )
             }
+            var transferredLeadership = false
             try {
                 if (newLeaderId != null) {
                     val updateResult = authRepository.updateMainLeader(newLeaderId)
@@ -561,16 +589,21 @@ class SettingsViewModel(
                         )
                         return@launchGuarded
                     }
+                    transferredLeadership = true
                 }
 
                 val deleteResult = authRepository.deleteAccount(currentUser)
                 deleteResult.onSuccess {
                     _events.emit(SettingsEvent.AccountDeleted("تم حذف الحساب بنجاح"))
                 }.onFailure { e ->
-                    val errorMsg = UserErrorMapper.toArabic(
-                        e,
-                        "يرجى تسجيل الخروج والدخول مرة أخرى قبل الحذف."
-                    )
+                    val errorMsg = if (transferredLeadership) {
+                        "تم نقل الرئاسة بنجاح لكن تعذّر حذف الحساب. أعد المحاولة."
+                    } else {
+                        UserErrorMapper.toArabic(
+                            e,
+                            "يرجى تسجيل الخروج والدخول مرة أخرى قبل الحذف."
+                        )
+                    }
                     _events.emit(SettingsEvent.ShowMessage(errorMsg))
                 }
             } finally {

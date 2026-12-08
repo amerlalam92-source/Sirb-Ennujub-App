@@ -277,10 +277,17 @@ fun AccountSettingsScreen(
                     )
                 },
                 text = {
-                    Text(
-                        text = stringResource(id = R.string.delete_account_body),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(id = R.string.delete_account_body),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = stringResource(id = R.string.delete_account_audit_preserved_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 },
                 confirmButton = {
                     TextButton(

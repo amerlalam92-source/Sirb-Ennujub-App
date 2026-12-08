@@ -87,4 +87,58 @@ class FirestoreRulesContractTest {
             financeSettingsRule.containsMatchIn(rules)
         )
     }
+
+    @Test
+    fun `leaders and activity_log rules allow atomic self-demotion and preserve audit log immutability`() {
+        val rules = readFirestoreRules()
+
+        val leadersBlockMatch = Regex("""match\s+/leaders/\{uid\}\s*\{([^}]*)\}""").find(rules)
+        assertTrue("Missing /leaders/{uid} match block", leadersBlockMatch != null)
+        val leadersBlock = leadersBlockMatch!!.groupValues[1]
+
+        val updateLineMatch = Regex("""allow\s+update\s*:[^;]*;""").find(leadersBlock)
+        assertTrue("Missing allow update rule inside /leaders/{uid}", updateLineMatch != null)
+        val updateRule = updateLineMatch!!.value
+
+        assertTrue(
+            "leaders update rule must allow self-demotion via request.auth.uid == uid",
+            updateRule.contains("request.auth.uid == uid")
+        )
+        assertTrue(
+            "leaders update rule must restrict self-demotion keys via hasOnly(['isMainLeader'])",
+            updateRule.contains("hasOnly(['isMainLeader'])")
+        )
+        assertTrue(
+            "leaders update rule must restrict self-update of isMainLeader to false",
+            updateRule.contains("request.resource.data.isMainLeader == false")
+        )
+        assertFalse(
+            "leaders update rule must never allow setting isMainLeader == true",
+            updateRule.contains("isMainLeader == true")
+        )
+
+        val deleteLineMatch = Regex("""allow\s+delete\s*:[^;]*;""").find(leadersBlock)
+        assertTrue("Missing allow delete rule inside /leaders/{uid}", deleteLineMatch != null)
+        val deleteRule = deleteLineMatch!!.value
+        assertTrue(
+            "leaders delete rule must preserve !isApprovedMainLeader() self-delete guard",
+            deleteRule.contains("!isApprovedMainLeader()")
+        )
+        assertTrue(
+            "leaders delete rule must preserve request.auth.uid != uid for main-leader delete",
+            deleteRule.contains("request.auth.uid != uid")
+        )
+
+        val activityLogBlockMatch = Regex("""match\s+/activity_log/\{docId\}\s*\{([^}]*)\}""").find(rules)
+        assertTrue("Missing /activity_log/{docId} match block", activityLogBlockMatch != null)
+        val activityLogBlock = activityLogBlockMatch!!.groupValues[1]
+        assertTrue(
+            "activity_log must forbid updates",
+            activityLogBlock.contains("allow update: if false")
+        )
+        assertTrue(
+            "activity_log must restrict delete to isApprovedMainLeader()",
+            activityLogBlock.contains("allow delete: if isApprovedMainLeader()")
+        )
+    }
 }

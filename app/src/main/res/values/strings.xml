@@ -1048,6 +1048,7 @@
     <string name="settings_delete_account">حذف الحساب نهائياً</string>
     <string name="delete_account_title">حذف الحساب</string>
     <string name="delete_account_body">هل أنت متأكد من حذف حسابك نهائياً؟ سيتم حذف جميع تقييماتك وسجلاتك.</string>
+    <string name="delete_account_audit_preserved_note">سيبقى سجل النشاط التدقيقي محفوظًا لأغراض المراجعة.</string>
     <string name="transfer_leadership_title">نقل الرئاسة</string>
     <string name="transfer_leadership_body">أنت القائد الرئيسي. يجب تعيين قائد آخر كرئيسي قبل حذف حسابك.</string>
     <string name="no_other_leaders">يجب أن ينضم قائد آخر أولاً لتتمكن من نقل الرئاسة.</string>

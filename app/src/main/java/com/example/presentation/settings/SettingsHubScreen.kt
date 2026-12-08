@@ -68,9 +68,7 @@ fun SettingsHubScreen(
     onNavigateToAccountSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isMainLeader by viewModel.isMainLeader.collectAsStateWithLifecycle()
-    val showMainLeaderSections = isMainLeader || uiState.isMainLeader
     val terms = LocalAppTerms.current
 
     Scaffold(
@@ -114,7 +112,7 @@ fun SettingsHubScreen(
             }
 
             // 2. إعدادات التقييم والنقاط — للقائد الرئيسي فقط
-            if (showMainLeaderSections) {
+            if (isMainLeader) {
                 item {
                     SettingsCategoryCard(
                         title = stringResource(id = R.string.settings_eval_points_title),

@@ -32,6 +32,11 @@ interface AuthRepository {
     suspend fun updateLeaderStatus(uid: String, status: String): Result<Unit>
     suspend fun deleteLeader(uid: String): Result<Unit>
     suspend fun toggleMainLeader(uid: String, isMainLeader: Boolean): Result<Unit>
+
+    /**
+     * Atomically transfers the main-leader role from the current main leader to [newLeaderId]
+     * (promotes the target and demotes the caller in one transaction).
+     */
     suspend fun updateMainLeader(newLeaderId: String): Result<Unit>
     suspend fun deleteAccount(user: FirebaseUser): Result<Unit>
 }
