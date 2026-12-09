@@ -323,8 +323,8 @@ object EvaluationMatrixPdfHelper {
             pdfDocument.finishPage(page)
         }
 
-        val cacheDir = context.cacheDir
-        val file = File(cacheDir, "Evaluation_Matrix_${System.currentTimeMillis()}.pdf")
+        val reportsDir = com.example.presentation.reports.PdfCacheCleaner.getReportsDir(context)
+        val file = File(reportsDir, "Evaluation_Matrix_${System.currentTimeMillis()}.pdf")
         val outputStream = FileOutputStream(file)
         pdfDocument.writeTo(outputStream)
         outputStream.close()

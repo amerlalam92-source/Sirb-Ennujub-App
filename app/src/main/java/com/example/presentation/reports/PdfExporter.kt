@@ -148,7 +148,7 @@ object PdfExporter {
 
         pdfDocument.finishPage(page)
 
-        val pdfFile = File(context.cacheDir, "scout_report_${scout.id}.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "scout_report_${scout.id}.pdf")
 
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
@@ -436,7 +436,7 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val pdfFile = File(context.cacheDir, "attendance_${activity.id}.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "attendance_${activity.id}.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -546,7 +546,7 @@ object PdfExporter {
             }
         }
 
-        val pdfFile = File(context.cacheDir, "training_meetings_register.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "training_meetings_register.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -816,7 +816,7 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val pdfFile = File(context.cacheDir, "monthly_statement_${year}_${month}.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "monthly_statement_${year}_${month}.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -898,7 +898,7 @@ object PdfExporter {
 
         pdfDocument.finishPage(page)
 
-        val pdfFile = File(context.cacheDir, "expenses_by_category.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "expenses_by_category.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -967,7 +967,7 @@ object PdfExporter {
 
         pdfDocument.finishPage(page)
 
-        val pdfFile = File(context.cacheDir, "subscriptions_and_debts_summary.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "subscriptions_and_debts_summary.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -1056,7 +1056,7 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val pdfFile = File(context.cacheDir, "detailed_debts_report.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "detailed_debts_report.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -1192,7 +1192,7 @@ object PdfExporter {
 
         pdfDocument.finishPage(page)
 
-        val pdfFile = File(context.cacheDir, "annual_statement_$year.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "annual_statement_$year.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -1275,7 +1275,7 @@ object PdfExporter {
             .trim('_')
             .ifBlank { scout.id.ifBlank { "scout" } }
         val fileName = fileNameOverride ?: "Scout_Statement_${safeName}.pdf"
-        val pdfFile = File(context.cacheDir, fileName)
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), fileName)
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -3133,7 +3133,7 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val pdfFile = File(context.cacheDir, "activity_details_${activity.id}.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "activity_details_${activity.id}.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -3645,7 +3645,7 @@ object PdfExporter {
         drawProgressCardPage2(page2.canvas, scout, badgeProgressList, cairoTypeface, context, terms)
         pdfDocument.finishPage(page2)
 
-        val pdfFile = File(context.cacheDir, "progress_card_${scout.id}.pdf")
+        val pdfFile = File(PdfCacheCleaner.getReportsDir(context), "progress_card_${scout.id}.pdf")
         FileOutputStream(pdfFile).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -4352,8 +4352,8 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val cacheDir = context.cacheDir
-        val file = File(cacheDir, "Scout_Raw_Points_${System.currentTimeMillis()}.pdf")
+        val reportsDir = PdfCacheCleaner.getReportsDir(context)
+        val file = File(reportsDir, "Scout_Raw_Points_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -4747,7 +4747,7 @@ object PdfExporter {
             }
         }
 
-        val file = File(context.cacheDir, "general_attendance_report_${System.currentTimeMillis()}.pdf")
+        val file = File(PdfCacheCleaner.getReportsDir(context), "general_attendance_report_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -4980,7 +4980,7 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val file = File(context.cacheDir, "activities_report_${System.currentTimeMillis()}.pdf")
+        val file = File(PdfCacheCleaner.getReportsDir(context), "activities_report_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -5176,7 +5176,7 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val file = File(context.cacheDir, "progress_report_${System.currentTimeMillis()}.pdf")
+        val file = File(PdfCacheCleaner.getReportsDir(context), "progress_report_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -5341,7 +5341,7 @@ object PdfExporter {
             }
         }
 
-        val file = File(context.cacheDir, "leaders_evaluation_report_${System.currentTimeMillis()}.pdf")
+        val file = File(PdfCacheCleaner.getReportsDir(context), "leaders_evaluation_report_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -5519,7 +5519,7 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val file = File(context.cacheDir, "audit_log_${System.currentTimeMillis()}.pdf")
+        val file = File(PdfCacheCleaner.getReportsDir(context), "audit_log_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -6164,7 +6164,7 @@ object PdfExporter {
             pdfDocument.finishPage(page)
         }
 
-        val file = File(context.cacheDir, "activity_finance_${activity.id}_${System.currentTimeMillis()}.pdf")
+        val file = File(PdfCacheCleaner.getReportsDir(context), "activity_finance_${activity.id}_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
@@ -6532,7 +6532,7 @@ object PdfExporter {
 
         pdfDocument.finishPage(page)
 
-        val file = File(context.cacheDir, "attendance_form_${System.currentTimeMillis()}.pdf")
+        val file = File(PdfCacheCleaner.getReportsDir(context), "attendance_form_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { outputStream ->
             pdfDocument.writeTo(outputStream)
         }
