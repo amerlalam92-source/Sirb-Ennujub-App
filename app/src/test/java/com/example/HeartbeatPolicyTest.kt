@@ -45,8 +45,48 @@ class HeartbeatPolicyTest {
                 lastSuccessUid = "u1",
                 lastSuccessAtMillis = t0 - 1_000L,
                 lastAttemptAtMillis = t0 - 1_000L,
-                lastAttemptFailed = true,
+                lastAttemptFailed = false,
                 nowMillis = t0,
+                force = false,
+                inFlight = false
+            )
+        )
+    }
+
+    @Test
+    fun `failure before first success applies backoff`() {
+        assertFalse(
+            HeartbeatPolicy.shouldSend(
+                uid = "u1",
+                lastSuccessUid = null,
+                lastSuccessAtMillis = 0L,
+                lastAttemptAtMillis = t0,
+                lastAttemptFailed = true,
+                nowMillis = t0 + 1_000L,
+                force = false,
+                inFlight = false
+            )
+        )
+        assertFalse(
+            HeartbeatPolicy.shouldSend(
+                uid = "u1",
+                lastSuccessUid = null,
+                lastSuccessAtMillis = 0L,
+                lastAttemptAtMillis = t0,
+                lastAttemptFailed = true,
+                nowMillis = t0 + HeartbeatPolicy.BACKOFF_AFTER_FAILURE_MILLIS - 1L,
+                force = false,
+                inFlight = false
+            )
+        )
+        assertTrue(
+            HeartbeatPolicy.shouldSend(
+                uid = "u1",
+                lastSuccessUid = null,
+                lastSuccessAtMillis = 0L,
+                lastAttemptAtMillis = t0,
+                lastAttemptFailed = true,
+                nowMillis = t0 + HeartbeatPolicy.BACKOFF_AFTER_FAILURE_MILLIS,
                 force = false,
                 inFlight = false
             )
@@ -128,7 +168,7 @@ class HeartbeatPolicyTest {
             HeartbeatPolicy.shouldSend(
                 uid = "u1",
                 lastSuccessUid = "u1",
-                lastSuccessAtMillis = t0 - 10_000L,
+                lastSuccessAtMillis = t0 - HeartbeatPolicy.MIN_INTERVAL_MILLIS - 10_000L,
                 lastAttemptAtMillis = t0,
                 lastAttemptFailed = true,
                 nowMillis = t0 - 1_000L,

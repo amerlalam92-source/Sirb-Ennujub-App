@@ -148,6 +148,29 @@ class LeadershipSuccessionViewModelTest {
         assertEquals(1, authRepo.autoSuccessionChecks)
     }
 
+    @Test
+    fun `auto succession dialog confirm label and MainLeaderSettings navigation contract are wired`() {
+        val stringsFile = listOf(
+            java.io.File("app/src/main/res/values/strings.xml"),
+            java.io.File("src/main/res/values/strings.xml")
+        ).first { it.exists() }
+        val stringsContent = stringsFile.readText()
+        assertTrue(
+            stringsContent.contains(
+                """<string name="auto_succession_dialog_confirm">تعيين خليفة جديد</string>"""
+            )
+        )
+
+        val mainActivityFile = listOf(
+            java.io.File("app/src/main/java/com/example/MainActivity.kt"),
+            java.io.File("src/main/java/com/example/MainActivity.kt")
+        ).first { it.exists() }
+        val mainActivityContent = mainActivityFile.readText()
+        assertTrue(mainActivityContent.contains("onNavigateToSettings"))
+        assertTrue(mainActivityContent.contains("Routes.SETTINGS_MAIN_LEADER"))
+        assertTrue(mainActivityContent.contains("!showAutoSuccessionDialog && pendingNavigateToMainLeaderSettings"))
+    }
+
     private class FakeSuccessionAuthRepository(
         currentLeader: Leader?,
         allLeaders: List<Leader>,

@@ -1216,7 +1216,7 @@
     <string name="settings_successor_current_label">الخليفة الحالي:</string>
     <string name="auto_succession_dialog_title">انتقال الرئاسة تلقائياً</string>
     <string name="auto_succession_dialog_message">لقد تم نقل الرئاسة إليك تلقائياً بسبب غياب القائد السابق لأكثر من أسبوع. يرجى اختيار خليفة جديد من الإعدادات.</string>
-    <string name="auto_succession_dialog_confirm">حسناً، فهمت</string>
+    <string name="auto_succession_dialog_confirm">تعيين خليفة جديد</string>
 </resources>
 
 

@@ -310,4 +310,158 @@ describe('Firestore Security Rules - /leaders/{uid} & Dead-Man Switch', function
     await assertSucceeds(deleteDoc(doc(otherDb, 'leaders', 'leader-2')));
     await assertFails(updateDoc(doc(mainDb, 'activity_log', 'log-1'), { action: 'TAMPER' }));
   });
+
+  it("denies heartbeat on another leader's document", async () => {
+    const now = Date.now();
+    await seedLeader('leader-m', { lastSeenMillis: now - 60000 });
+    await seedLeader('leader-x', { lastSeenMillis: now - 60000 });
+
+    const xDb = testEnv.authenticatedContext('leader-x').firestore();
+    await assertFails(updateDoc(doc(xDb, 'leaders', 'leader-m'), { lastSeenMillis: now }));
+  });
+
+  it('denies succession batch with wrong succeededFromUid', async () => {
+    const expired = Date.now() - SEVEN_DAYS_MS - 120000;
+    await seedLeader('main-m', {
+      isMainLeader: true,
+      successorUid: 'succ-s',
+      lastSeenMillis: expired
+    });
+    await seedLeader('other-x', { isMainLeader: false });
+    await seedLeader('succ-s', { isMainLeader: false });
+
+    const sDb = testEnv.authenticatedContext('succ-s').firestore();
+    await assertFails(
+      runTransaction(sDb, async (tx) => {
+        tx.update(doc(sDb, 'leaders', 'main-m'), { isMainLeader: false, successorUid: '' });
+        tx.update(doc(sDb, 'leaders', 'succ-s'), {
+          isMainLeader: true,
+          successorUid: '',
+          succeededFromUid: 'other-x'
+        });
+      })
+    );
+  });
+
+  it("denies succession batch that also changes M's status or lastSeenMillis", async () => {
+    const expired = Date.now() - SEVEN_DAYS_MS - 120000;
+    await seedLeader('main-m', {
+      isMainLeader: true,
+      successorUid: 'succ-s',
+      lastSeenMillis: expired
+    });
+    await seedLeader('succ-s', { isMainLeader: false });
+
+    const sDb = testEnv.authenticatedContext('succ-s').firestore();
+
+    await assertFails(
+      runTransaction(sDb, async (tx) => {
+        tx.update(doc(sDb, 'leaders', 'main-m'), {
+          isMainLeader: false,
+          successorUid: '',
+          status: 'pending'
+        });
+        tx.update(doc(sDb, 'leaders', 'succ-s'), {
+          isMainLeader: true,
+          successorUid: '',
+          succeededFromUid: 'main-m'
+        });
+      })
+    );
+
+    await assertFails(
+      runTransaction(sDb, async (tx) => {
+        tx.update(doc(sDb, 'leaders', 'main-m'), {
+          isMainLeader: false,
+          successorUid: '',
+          lastSeenMillis: Date.now()
+        });
+        tx.update(doc(sDb, 'leaders', 'succ-s'), {
+          isMainLeader: true,
+          successorUid: '',
+          succeededFromUid: 'main-m'
+        });
+      })
+    );
+  });
+
+  it('denies self-demotion with non-empty successorUid', async () => {
+    await seedLeader('main-m', { isMainLeader: true, status: 'approved' });
+    await seedLeader('succ-s', { isMainLeader: false, status: 'approved' });
+
+    const mDb = testEnv.authenticatedContext('main-m').firestore();
+    await assertFails(
+      updateDoc(doc(mDb, 'leaders', 'main-m'), {
+        isMainLeader: false,
+        successorUid: 'succ-s'
+      })
+    );
+  });
+
+  it('allows approving a leader with a stale successorUid', async () => {
+    await seedLeader('main-m', { isMainLeader: true, status: 'approved' });
+    await seedLeader('leader-x', {
+      isMainLeader: false,
+      status: 'pending',
+      successorUid: 'stale-uid'
+    });
+
+    const mDb = testEnv.authenticatedContext('main-m').firestore();
+    await assertSucceeds(updateDoc(doc(mDb, 'leaders', 'leader-x'), { status: 'approved' }));
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const snap = await getDoc(doc(ctx.firestore(), 'leaders', 'leader-x'));
+      assert.strictEqual(snap.data().status, 'approved');
+    });
+  });
+
+  it('denies succession if old main leader document has no lastSeenMillis field at all', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'leaders', 'main-nolast'), {
+        uid: 'main-nolast',
+        fullName: 'قائد بدون آخر ظهور',
+        email: 'nolast@example.com',
+        role: 'leader',
+        status: 'approved',
+        isMainLeader: true,
+        unitId: 'default',
+        successorUid: 'succ-s'
+      });
+    });
+    await seedLeader('succ-s', { isMainLeader: false, status: 'approved' });
+
+    const sDb = testEnv.authenticatedContext('succ-s').firestore();
+    await assertFails(
+      runTransaction(sDb, async (tx) => {
+        tx.update(doc(sDb, 'leaders', 'main-nolast'), { isMainLeader: false, successorUid: '' });
+        tx.update(doc(sDb, 'leaders', 'succ-s'), {
+          isMainLeader: true,
+          successorUid: '',
+          succeededFromUid: 'main-nolast'
+        });
+      })
+    );
+  });
+
+  it('denies succession if absence is exactly 6 days', async () => {
+    const sixDaysAgo = Date.now() - 6 * 24 * 60 * 60 * 1000;
+    await seedLeader('main-6d', {
+      isMainLeader: true,
+      successorUid: 'succ-s',
+      lastSeenMillis: sixDaysAgo
+    });
+    await seedLeader('succ-s', { isMainLeader: false, status: 'approved' });
+
+    const sDb = testEnv.authenticatedContext('succ-s').firestore();
+    await assertFails(
+      runTransaction(sDb, async (tx) => {
+        tx.update(doc(sDb, 'leaders', 'main-6d'), { isMainLeader: false, successorUid: '' });
+        tx.update(doc(sDb, 'leaders', 'succ-s'), {
+          isMainLeader: true,
+          successorUid: '',
+          succeededFromUid: 'main-6d'
+        });
+      })
+    );
+  });
 });

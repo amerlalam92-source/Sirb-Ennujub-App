@@ -19,12 +19,14 @@ object HeartbeatPolicy {
     ): Boolean {
         if (inFlight) return false
         if (force) return true
-        if (lastSuccessUid != uid) return true
-        if (lastAttemptFailed) {
-            if (nowMillis < lastAttemptAtMillis) return true
-            if (nowMillis - lastAttemptAtMillis < BACKOFF_AFTER_FAILURE_MILLIS) return false
+        if (lastAttemptFailed &&
+            nowMillis >= lastAttemptAtMillis &&
+            (nowMillis - lastAttemptAtMillis) < BACKOFF_AFTER_FAILURE_MILLIS
+        ) {
+            return false
         }
+        if (uid != lastSuccessUid) return true
         if (nowMillis < lastSuccessAtMillis) return true
-        return nowMillis - lastSuccessAtMillis >= MIN_INTERVAL_MILLIS
+        return (nowMillis - lastSuccessAtMillis) >= MIN_INTERVAL_MILLIS
     }
 }

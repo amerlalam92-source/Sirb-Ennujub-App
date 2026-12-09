@@ -58,6 +58,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.rememberNavController
 import com.example.data.auth.LeaderFields
 import com.example.data.common.DataLoadError
 import com.example.data.common.DataLoadErrorKind
@@ -67,6 +68,7 @@ import com.example.data.settings.LocalSettingsCache
 import com.example.domain.auth.LeadershipSuccessionPolicy
 import com.example.domain.auth.SuccessionCheckThrottle
 import com.example.domain.preferences.ThemeMode
+import com.example.navigation.Routes
 import com.example.navigation.ScoutNavGraph
 import com.example.presentation.auth.LoginViewModel
 import com.example.presentation.common.AppAlertDialog
@@ -241,8 +243,19 @@ class MainActivity : ComponentActivity() {
                     val writeFailures by appContainer.writeFailureReporter.failures.collectAsStateWithLifecycle()
                     var dismissedErrors by remember { mutableStateOf<Map<String, DataLoadError>>(emptyMap()) }
                     var showAutoSuccessionDialog by rememberSaveable { mutableStateOf(false) }
+                    var pendingNavigateToMainLeaderSettings by rememberSaveable { mutableStateOf(false) }
+                    val navController = rememberNavController()
                     val successionThrottle = remember { SuccessionCheckThrottle() }
                     val resumeCount by resumeTick.collectAsStateWithLifecycle()
+
+                    LaunchedEffect(showAutoSuccessionDialog, pendingNavigateToMainLeaderSettings) {
+                        if (!showAutoSuccessionDialog && pendingNavigateToMainLeaderSettings) {
+                            pendingNavigateToMainLeaderSettings = false
+                            navController.navigate(Routes.SETTINGS_MAIN_LEADER) {
+                                launchSingleTop = true
+                            }
+                        }
+                    }
 
                     LaunchedEffect(
                         currentLeader?.uid,
@@ -304,7 +317,8 @@ class MainActivity : ComponentActivity() {
                         ScoutNavGraph(
                             appContainer = appContainer,
                             loginViewModel = loginViewModel,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            navController = navController
                         )
 
                         Column(
@@ -352,7 +366,10 @@ class MainActivity : ComponentActivity() {
                             )
                         } else if (showAutoSuccessionDialog) {
                             AutoSuccessionNoticeDialog(
-                                onConfirm = { showAutoSuccessionDialog = false }
+                                onConfirm = { showAutoSuccessionDialog = false },
+                                onNavigateToSettings = {
+                                    pendingNavigateToMainLeaderSettings = true
+                                }
                             )
                         }
                     }
@@ -521,6 +538,7 @@ private fun WriteFailureBanner(
 @Composable
 fun AutoSuccessionNoticeDialog(
     onConfirm: () -> Unit,
+    onNavigateToSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     AppAlertDialog(
@@ -552,7 +570,10 @@ fun AutoSuccessionNoticeDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = onConfirm,
+                onClick = {
+                    onConfirm()
+                    onNavigateToSettings()
+                },
                 modifier = Modifier.testTag("confirm_auto_succession_dialog_button")
             ) {
                 Text(
