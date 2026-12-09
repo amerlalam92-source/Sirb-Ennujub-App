@@ -65,6 +65,7 @@ import com.example.data.common.WriteFailure
 import com.example.data.common.WriteFailureKind
 import com.example.data.settings.LocalSettingsCache
 import com.example.domain.auth.LeadershipSuccessionPolicy
+import com.example.domain.auth.SuccessionCheckThrottle
 import com.example.domain.preferences.ThemeMode
 import com.example.navigation.ScoutNavGraph
 import com.example.presentation.auth.LoginViewModel
@@ -78,6 +79,8 @@ import com.example.presentation.update.AppUpdater
 import com.example.presentation.update.UpdateViewModel
 import com.example.ui.theme.ScoutTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -99,6 +102,8 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private val resumeTick = MutableStateFlow(0)
+
     override fun attachBaseContext(newBase: Context) {
         val config = Configuration(newBase.resources.configuration)
         config.fontScale = FontScalePolicy.clamp(config.fontScale)
@@ -109,6 +114,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         updateViewModel.onAppResumed(applicationContext)
+        resumeTick.value += 1
         if (appContainer.authRepository.currentUser != null) {
             lifecycleScope.launch(Dispatchers.IO) {
                 appContainer.authRepository.updateLastSeen()
@@ -235,27 +241,36 @@ class MainActivity : ComponentActivity() {
                     val writeFailures by appContainer.writeFailureReporter.failures.collectAsStateWithLifecycle()
                     var dismissedErrors by remember { mutableStateOf<Map<String, DataLoadError>>(emptyMap()) }
                     var showAutoSuccessionDialog by rememberSaveable { mutableStateOf(false) }
-                    var lastSuccessionCheckedUid by rememberSaveable { mutableStateOf<String?>(null) }
+                    val successionThrottle = remember { SuccessionCheckThrottle() }
+                    val resumeCount by resumeTick.collectAsStateWithLifecycle()
 
-                    LaunchedEffect(currentLeader?.uid, currentLeader?.status, currentLeader?.isMainLeader) {
+                    LaunchedEffect(
+                        currentLeader?.uid,
+                        currentLeader?.status,
+                        currentLeader?.isMainLeader,
+                        resumeCount
+                    ) {
                         val leader = currentLeader
                         if (leader == null) {
-                            lastSuccessionCheckedUid = null
+                            successionThrottle.reset()
                             return@LaunchedEffect
                         }
                         if (leader.status == LeaderFields.STATUS_APPROVED) {
                             scope.launch(Dispatchers.IO) {
                                 appContainer.authRepository.updateLastSeen()
                             }
-                            if (!leader.isMainLeader && lastSuccessionCheckedUid != leader.uid) {
-                                val result = withContext(Dispatchers.IO) {
+                            val now = System.currentTimeMillis()
+                            if (!leader.isMainLeader && successionThrottle.shouldCheck(leader.uid, now)) {
+                                val result = withContext(Dispatchers.IO + NonCancellable) {
                                     appContainer.checkAndExecuteAutoSuccessionUseCase()
                                 }
-                                if (result.isSuccess) {
-                                    lastSuccessionCheckedUid = leader.uid
-                                    if (result.getOrDefault(false)) {
-                                        showAutoSuccessionDialog = true
-                                    }
+                                successionThrottle.record(
+                                    uid = leader.uid,
+                                    nowMillis = System.currentTimeMillis(),
+                                    success = result.isSuccess
+                                )
+                                if (result.getOrDefault(false)) {
+                                    showAutoSuccessionDialog = true
                                 }
                             }
                         }

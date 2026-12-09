@@ -1,6 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function leaderPath(id) { return /databases/$(database)/documents/leaders/$(id); }
     function isSignedIn() { return request.auth != null; }
     function isApprovedLeader() {
       return isSignedIn()
@@ -37,14 +38,66 @@ service cloud.firestore {
     }
     match /leaders/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isApprovedLeader());
-      allow create: if isSignedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'photoUrl', 'createdAt', 'role', 'isMainLeader', 'status', 'unitId', 'successorUid', 'lastSeenMillis']) && request.resource.data.uid == uid && request.resource.data.role == 'leader' && request.resource.data.status == 'pending' && request.resource.data.isMainLeader == false && request.resource.data.fullName is string && request.resource.data.fullName.size() <= 200 && request.resource.data.email is string && request.resource.data.email.size() <= 320;
-      allow update: if (isSignedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl', 'fullName', 'email', 'createdAt']))
-        || (isSignedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenMillis']) && request.resource.data.lastSeenMillis is int && request.resource.data.lastSeenMillis > 0)
-        || (isApprovedMainLeader() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['successorUid']) && request.resource.data.successorUid is string && request.resource.data.successorUid != uid)
-        || (isApprovedMainLeader() && request.auth.uid != uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isMainLeader']))
-        || (isApprovedMainLeader() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader']) && request.resource.data.isMainLeader == false)
-        || (isApprovedLeader() && request.auth.uid != uid && resource.data.get('isMainLeader', false) == true && resource.data.get('successorUid', '') == request.auth.uid && resource.data.get('lastSeenMillis', 0) > 0 && resource.data.lastSeenMillis < request.time.toMillis() - 604800000 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader', 'successorUid']) && request.resource.data.isMainLeader == false && request.resource.data.get('successorUid', '') == '')
-        || (isApprovedLeader() && request.auth.uid == uid && resource.data.get('isMainLeader', false) == false && request.resource.data.get('isMainLeader', false) == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader', 'successorUid', 'succeededFromUid']) && request.resource.data.get('successorUid', '') == '' && request.resource.data.succeededFromUid is string && request.resource.data.succeededFromUid != uid && get(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.get('isMainLeader', false) == true && get(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.get('successorUid', '') == request.auth.uid && get(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.get('lastSeenMillis', 0) > 0 && get(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.lastSeenMillis < request.time.toMillis() - 604800000 && getAfter(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.get('isMainLeader', true) == false);
+
+      allow create: if isSignedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'photoUrl', 'createdAt', 'role', 'isMainLeader', 'status', 'unitId', 'successorUid', 'lastSeenMillis'])
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'leader'
+        && request.resource.data.status == 'pending'
+        && request.resource.data.isMainLeader == false
+        && request.resource.data.fullName is string && request.resource.data.fullName.size() <= 200
+        && request.resource.data.email is string && request.resource.data.email.size() <= 320;
+
+      allow update: if
+        (isSignedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl', 'fullName', 'email', 'createdAt']))
+        || (isSignedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenMillis'])
+          && request.resource.data.lastSeenMillis is int
+          && request.resource.data.lastSeenMillis <= request.time.toMillis() + 300000
+          && request.resource.data.lastSeenMillis >= request.time.toMillis() - 86400000
+          && request.resource.data.lastSeenMillis >= resource.data.get('lastSeenMillis', 0))
+        || (isApprovedMainLeader() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['successorUid'])
+          && request.resource.data.successorUid is string
+          && request.resource.data.successorUid != uid
+          && (request.resource.data.successorUid == ''
+              || (exists(leaderPath(request.resource.data.successorUid))
+                  && get(leaderPath(request.resource.data.successorUid)).data.get('status', '') == 'approved')))
+        || (isApprovedMainLeader() && request.auth.uid != uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isMainLeader', 'successorUid'])
+          && (!('successorUid' in request.resource.data.diff(resource.data).affectedKeys())
+              || request.resource.data.successorUid == ''))
+        || (isApprovedMainLeader() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader', 'successorUid'])
+          && request.resource.data.isMainLeader == false
+          && (!('successorUid' in request.resource.data.diff(resource.data).affectedKeys())
+              || request.resource.data.successorUid == ''))
+        || (isApprovedLeader() && request.auth.uid != uid
+          && get(leaderPath(request.auth.uid)).data.get('isMainLeader', false) == false
+          && resource.data.get('isMainLeader', false) == true
+          && resource.data.get('successorUid', '') == request.auth.uid
+          && resource.data.get('lastSeenMillis', 0) > 0
+          && resource.data.get('lastSeenMillis', 0) < request.time.toMillis() - 604800000
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader', 'successorUid'])
+          && request.resource.data.isMainLeader == false
+          && request.resource.data.get('successorUid', '') == ''
+          && getAfter(leaderPath(request.auth.uid)).data.get('isMainLeader', false) == true
+          && getAfter(leaderPath(request.auth.uid)).data.get('succeededFromUid', '') == uid)
+        || (isApprovedLeader() && request.auth.uid == uid
+          && resource.data.get('isMainLeader', false) == false
+          && request.resource.data.get('isMainLeader', false) == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader', 'successorUid', 'succeededFromUid'])
+          && request.resource.data.get('successorUid', '') == ''
+          && request.resource.data.succeededFromUid is string
+          && request.resource.data.succeededFromUid != uid
+          && get(leaderPath(request.resource.data.succeededFromUid)).data.get('isMainLeader', false) == true
+          && get(leaderPath(request.resource.data.succeededFromUid)).data.get('successorUid', '') == request.auth.uid
+          && get(leaderPath(request.resource.data.succeededFromUid)).data.get('lastSeenMillis', 0) > 0
+          && get(leaderPath(request.resource.data.succeededFromUid)).data.get('lastSeenMillis', 0) < request.time.toMillis() - 604800000
+          && getAfter(leaderPath(request.resource.data.succeededFromUid)).data.get('isMainLeader', true) == false
+          && getAfter(leaderPath(request.resource.data.succeededFromUid)).data.get('successorUid', 'x') == '');
+
       allow delete: if (isSignedIn() && request.auth.uid == uid && !isApprovedMainLeader()) || (isApprovedMainLeader() && request.auth.uid != uid);
     }
     match /settings/app_update { allow read: if isSignedIn(); allow write: if false; }

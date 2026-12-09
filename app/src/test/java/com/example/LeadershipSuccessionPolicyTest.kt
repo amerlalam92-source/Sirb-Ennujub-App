@@ -136,4 +136,69 @@ class LeadershipSuccessionPolicyTest {
             )
         )
     }
+
+    @Test
+    fun `picks second main leader when two exist and only second names currentLeader`() {
+        val firstMain = mainLeader(uid = "main-a", successorUid = "someone-else")
+        val secondMain = mainLeader(uid = "main-b", successorUid = "leader-2")
+
+        val decision = LeadershipSuccessionPolicy.evaluate(
+            currentLeader = candidateLeader(uid = "leader-2"),
+            mainLeaders = listOf(firstMain, secondMain),
+            nowMillis = now
+        )
+
+        assertEquals(
+            LeadershipSuccessionPolicy.Decision.TransferToCurrentLeader("main-b"),
+            decision
+        )
+    }
+
+    @Test
+    fun `picks deterministically by sorted uid when two eligible main leaders both name currentLeader`() {
+        val mainZ = mainLeader(uid = "main-z", successorUid = "leader-2")
+        val mainA = mainLeader(uid = "main-a", successorUid = "leader-2")
+
+        val decision = LeadershipSuccessionPolicy.evaluate(
+            currentLeader = candidateLeader(uid = "leader-2"),
+            mainLeaders = listOf(mainZ, mainA),
+            nowMillis = now
+        )
+
+        assertEquals(
+            LeadershipSuccessionPolicy.Decision.TransferToCurrentLeader("main-a"),
+            decision
+        )
+    }
+
+    @Test
+    fun `ignores main leader naming someone else even when inactive over 7 days`() {
+        val firstMain = mainLeader(uid = "main-a", successorUid = "leader-99")
+        val secondMain = mainLeader(uid = "main-b", successorUid = "")
+
+        val decision = LeadershipSuccessionPolicy.evaluate(
+            currentLeader = candidateLeader(uid = "leader-2"),
+            mainLeaders = listOf(firstMain, secondMain),
+            nowMillis = now
+        )
+
+        assertEquals(LeadershipSuccessionPolicy.Decision.NotEligible, decision)
+    }
+
+    @Test
+    fun `returns NotEligible when main leader lastSeenMillis is in the future`() {
+        val futureMain = mainLeader(
+            uid = "main-1",
+            successorUid = "leader-2",
+            lastSeenMillis = now + 300_000L
+        )
+
+        val decision = LeadershipSuccessionPolicy.evaluate(
+            currentLeader = candidateLeader(uid = "leader-2"),
+            mainLeaders = listOf(futureMain),
+            nowMillis = now
+        )
+
+        assertEquals(LeadershipSuccessionPolicy.Decision.NotEligible, decision)
+    }
 }

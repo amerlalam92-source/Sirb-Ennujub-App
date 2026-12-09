@@ -1,0 +1,15 @@
+{
+  "name": "sirb-ennujub-rules-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Firestore security rules emulator tests for Sirb Ennujub",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project sirb-ennujub-rules-test \"npx mocha leaders.rules.test.js --timeout 15000\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.0",
+    "firebase": "12.9.0",
+    "firebase-tools": "15.38.1",
+    "mocha": "11.7.5"
+  }
+}

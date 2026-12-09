@@ -7,13 +7,13 @@ import org.junit.Test
 
 class AuthRepositorySourceContractTest {
 
-    private fun readAuthRepositoryImpl(): String {
+    private fun readAuthSourceFile(fileName: String): String {
         val candidates = listOf(
-            File("app/src/main/java/com/example/data/auth/AuthRepositoryImpl.kt"),
-            File("src/main/java/com/example/data/auth/AuthRepositoryImpl.kt")
+            File("app/src/main/java/com/example/data/auth/$fileName"),
+            File("src/main/java/com/example/data/auth/$fileName")
         )
         val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate AuthRepositoryImpl.kt from ${File(".").absolutePath}")
+            ?: error("Could not locate $fileName from ${File(".").absolutePath}")
         return file.readText()
     }
 
@@ -55,11 +55,12 @@ class AuthRepositorySourceContractTest {
     }
 
     @Test
-    fun `deleteAccount preserves activity_log and updateMainLeader uses runTransaction`() {
-        val source = readAuthRepositoryImpl()
+    fun `deleteAccount preserves activity_log and updateMainLeader delegates to atomic transfer executor`() {
+        val repoSource = readAuthSourceFile("AuthRepositoryImpl.kt")
+        val transferSource = readAuthSourceFile("LeadershipTransferExecutor.kt")
 
         val deleteAccountBody = extractFunctionBody(
-            source,
+            repoSource,
             "override suspend fun deleteAccount(user: FirebaseUser)"
         )
         assertFalse(
@@ -68,49 +69,59 @@ class AuthRepositorySourceContractTest {
         )
 
         val updateMainLeaderBody = extractFunctionBody(
-            source,
+            repoSource,
             "override suspend fun updateMainLeader(newLeaderId: String)"
         )
         assertTrue(
-            "updateMainLeader body must use firestore.runTransaction",
-            updateMainLeaderBody.contains("runTransaction")
+            "updateMainLeader must delegate to transferExecutor",
+            updateMainLeaderBody.contains("transferExecutor.transfer")
+        )
+
+        val transferBody = extractFunctionBody(
+            transferSource,
+            "suspend fun transfer(currentUid: String, newLeaderId: String)"
+        )
+        assertTrue(
+            "LeadershipTransferExecutor must run inside leaderStore.runTransaction",
+            transferBody.contains("leaderStore.runTransaction")
+        )
+        assertTrue(
+            "LeadershipTransferExecutor must clear successorUid during manual transfer",
+            transferBody.contains("LeaderFields.SUCCESSOR_UID to \"\"")
         )
     }
 
     @Test
-    fun `AuthRepositoryImpl maps successor fields and executes auto-succession via runTransaction`() {
-        val source = readAuthRepositoryImpl()
+    fun `LeaderSnapshotMapper maps successor fields and auto-succession delegates to executor`() {
+        val repoSource = readAuthSourceFile("AuthRepositoryImpl.kt")
+        val storeSource = readAuthSourceFile("LeaderStore.kt")
+        val executorSource = readAuthSourceFile("LeadershipSuccessionExecutor.kt")
 
         val mapBody = extractFunctionBody(
-            source,
-            "private fun mapSnapshotToLeader(doc: DocumentSnapshot)"
+            storeSource,
+            "fun map(doc: DocumentSnapshot"
         )
         assertTrue(mapBody.contains("LeaderFields.SUCCESSOR_UID"))
         assertTrue(mapBody.contains("LeaderFields.LAST_SEEN_MILLIS"))
 
-        val successionBody = extractFunctionBody(
-            source,
+        val repoSuccessionBody = extractFunctionBody(
+            repoSource,
             "override suspend fun checkAndExecuteAutoSuccession()"
         )
         assertTrue(
-            "checkAndExecuteAutoSuccession must evaluate LeadershipSuccessionPolicy",
-            successionBody.contains("LeadershipSuccessionPolicy.evaluate")
+            "checkAndExecuteAutoSuccession must delegate to successionExecutor",
+            repoSuccessionBody.contains("successionExecutor.checkAndExecute")
         )
-        assertTrue(
-            "checkAndExecuteAutoSuccession must use firestore.runTransaction",
-            successionBody.contains("runTransaction")
+
+        val execBody = extractFunctionBody(
+            executorSource,
+            "suspend fun checkAndExecute(currentUid: String)"
         )
-        assertTrue(
-            "checkAndExecuteAutoSuccession must clear successorUid",
-            successionBody.contains("LeaderFields.SUCCESSOR_UID to \"\"")
-        )
-        assertTrue(
-            "checkAndExecuteAutoSuccession must promote current leader",
-            successionBody.contains("LeaderFields.IS_MAIN_LEADER to true")
-        )
-        assertTrue(
-            "checkAndExecuteAutoSuccession must demote old main leader",
-            successionBody.contains("LeaderFields.IS_MAIN_LEADER to false")
-        )
+        assertTrue(execBody.contains("LeadershipSuccessionPolicy.evaluate"))
+        assertTrue(execBody.contains("leaderStore.runTransaction"))
+        assertTrue(execBody.contains("LeaderFields.SUCCESSOR_UID to \"\""))
+        assertTrue(execBody.contains("LeaderFields.IS_MAIN_LEADER to true"))
+        assertTrue(execBody.contains("LeaderFields.IS_MAIN_LEADER to false"))
+        assertTrue(execBody.contains("LeaderFields.SUCCEEDED_FROM_UID"))
     }
 }

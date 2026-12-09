@@ -26,3 +26,5 @@ google-services.json
 !gradlew.bat
 !gradle/wrapper/gradle-wrapper.jar
 !gradle/wrapper/gradle-wrapper.properties
+rules-tests/node_modules/
+*-debug.log

@@ -1,0 +1,36 @@
+name: Firestore Rules Tests
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  rules-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: 'rules-tests/package-lock.json'
+
+      - name: Install rules-tests dependencies
+        working-directory: rules-tests
+        run: npm ci
+
+      - name: Run Firestore rules emulator tests
+        working-directory: rules-tests
+        run: npx firebase emulators:exec --only firestore --project sirb-ennujub-rules-test "npx mocha leaders.rules.test.js --timeout 15000"

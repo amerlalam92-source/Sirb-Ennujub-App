@@ -26,22 +26,21 @@ object LeadershipSuccessionPolicy {
         }
         if (currentLeader.isMainLeader) return Decision.NotEligible
 
-        val activeMainLeader = mainLeaders.firstOrNull {
-            it.isMainLeader && it.uid.isNotBlank() && it.uid != currentLeader.uid
-        } ?: return Decision.NotEligible
-
-        if (activeMainLeader.successorUid != currentLeader.uid) {
-            return Decision.NotEligible
+        val candidates = mainLeaders.filter {
+            it.isMainLeader &&
+                it.uid.isNotBlank() &&
+                it.uid != currentLeader.uid &&
+                it.successorUid == currentLeader.uid
         }
-        if (activeMainLeader.lastSeenMillis <= 0L) {
-            return Decision.NotEligible
-        }
+        if (candidates.isEmpty()) return Decision.NotEligible
 
-        val elapsedMillis = nowMillis - activeMainLeader.lastSeenMillis
-        if (elapsedMillis <= SEVEN_DAYS_MILLIS) {
-            return Decision.NotEligible
-        }
+        val eligible = candidates
+            .sortedBy { it.uid }
+            .firstOrNull { candidate ->
+                candidate.lastSeenMillis > 0L &&
+                    (nowMillis - candidate.lastSeenMillis) > SEVEN_DAYS_MILLIS
+            } ?: return Decision.NotEligible
 
-        return Decision.TransferToCurrentLeader(oldMainLeaderUid = activeMainLeader.uid)
+        return Decision.TransferToCurrentLeader(oldMainLeaderUid = eligible.uid)
     }
 }
