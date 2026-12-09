@@ -29,22 +29,28 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SupervisorAccount
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -265,6 +271,166 @@ fun MainLeaderSettingsScreen(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
+                    }
+                }
+            }
+
+            // قسم اختيار خليفة القائد الرئيسي (Dead Man's Switch)
+            if (isMainLeader) {
+                var selectedSuccessorUid by remember(uiState.successorUid) {
+                    mutableStateOf(uiState.successorUid)
+                }
+                var successorDropdownExpanded by remember { mutableStateOf(false) }
+                val eligibleLeaders = uiState.approvedLeadersForSuccession
+                val selectedLeader = eligibleLeaders.firstOrNull { it.uid == selectedSuccessorUid }
+                val currentSavedLeader = eligibleLeaders.firstOrNull { it.uid == uiState.successorUid }
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("successor_selection_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SupervisorAccount,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(id = R.string.settings_successor_section_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Text(
+                            text = stringResource(id = R.string.settings_successor_explanation),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (currentSavedLeader != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                modifier = Modifier.testTag("current_successor_badge")
+                            ) {
+                                Text(
+                                    text = "${stringResource(id = R.string.settings_successor_current_label)} ${currentSavedLeader.fullName}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+
+                        if (eligibleLeaders.isEmpty()) {
+                            Text(
+                                text = stringResource(id = R.string.settings_successor_empty_leaders),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("successor_empty_notice")
+                            )
+                        } else {
+                            ExposedDropdownMenuBox(
+                                expanded = successorDropdownExpanded,
+                                onExpandedChange = {
+                                    if (!uiState.isSavingSuccessor) {
+                                        successorDropdownExpanded = !successorDropdownExpanded
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedLeader?.fullName?.ifBlank { selectedLeader.email } ?: "",
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text(stringResource(id = R.string.settings_successor_select_label)) },
+                                    placeholder = { Text(stringResource(id = R.string.settings_successor_select_label)) },
+                                    trailingIcon = {
+                                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = successorDropdownExpanded)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .menuAnchor()
+                                        .fillMaxWidth()
+                                        .testTag("successor_dropdown"),
+                                    colors = OutlinedTextFieldDefaults.colors()
+                                )
+
+                                ExposedDropdownMenu(
+                                    expanded = successorDropdownExpanded,
+                                    onDismissRequest = { successorDropdownExpanded = false }
+                                ) {
+                                    eligibleLeaders.forEach { leader ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(
+                                                        text = leader.fullName.ifBlank { "قائد كشفي" },
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                                    )
+                                                    if (leader.email.isNotBlank()) {
+                                                        Text(
+                                                            text = leader.email,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedSuccessorUid = leader.uid
+                                                successorDropdownExpanded = false
+                                            },
+                                            modifier = Modifier.testTag("successor_leader_item_${leader.uid}")
+                                        )
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = { viewModel.updateSuccessor(selectedSuccessorUid) },
+                                enabled = !uiState.isSavingSuccessor && selectedSuccessorUid.isNotBlank(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("save_successor_button"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                if (uiState.isSavingSuccessor) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Save,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Text(stringResource(id = R.string.settings_successor_save))
+                            }
+                        }
                     }
                 }
             }

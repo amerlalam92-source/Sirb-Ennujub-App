@@ -1205,6 +1205,18 @@
     <string name="settings_main_leader_title">إعدادات القائد الرئيسي</string>
     <string name="settings_account_title">إعدادات الحساب</string>
     <string name="settings_account_subtitle">بيانات القائد الشخصية، تعديل كلمة المرور، ومعلومات التسجيل</string>
+
+    <!-- خليفة القائد الرئيسي والانتقال التلقائي للرئاسة -->
+    <string name="settings_successor_section_title">خليفة القائد الرئيسي</string>
+    <string name="settings_successor_explanation">في حال غيابك عن التطبيق لأكثر من أسبوع، ستنتقل الرئاسة تلقائياً إلى هذا القائد.</string>
+    <string name="settings_successor_select_label">اختر القائد الخليفة</string>
+    <string name="settings_successor_save">حفظ الخليفة</string>
+    <string name="settings_successor_saved">تم حفظ خليفة القائد الرئيسي بنجاح</string>
+    <string name="settings_successor_empty_leaders">لا يوجد قادة معتمدون آخرون متاحون حالياً لاختيار خليفة.</string>
+    <string name="settings_successor_current_label">الخليفة الحالي:</string>
+    <string name="auto_succession_dialog_title">انتقال الرئاسة تلقائياً</string>
+    <string name="auto_succession_dialog_message">لقد تم نقل الرئاسة إليك تلقائياً بسبب غياب القائد السابق لأكثر من أسبوع. يرجى اختيار خليفة جديد من الإعدادات.</string>
+    <string name="auto_succession_dialog_confirm">حسناً، فهمت</string>
 </resources>
 
 

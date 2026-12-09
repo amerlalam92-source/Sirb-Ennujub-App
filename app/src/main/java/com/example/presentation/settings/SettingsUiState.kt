@@ -60,8 +60,12 @@ data class SettingsUiState(
     val isSaving: Boolean = false,
     val isSavingTerms: Boolean = false,
 
-    // صلاحية القائد الرئيسي
+    // صلاحية القائد الرئيسي وخليفته
     val isMainLeader: Boolean = false,
+    val currentLeaderUid: String = "",
+    val successorUid: String = "",
+    val approvedLeadersForSuccession: List<Leader> = emptyList(),
+    val isSavingSuccessor: Boolean = false,
 
     // تذكيرات الأنشطة القادمة
     val remindersEnabled: Boolean = false,

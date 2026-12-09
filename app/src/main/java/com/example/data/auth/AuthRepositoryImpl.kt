@@ -4,12 +4,14 @@ import android.util.Log
 import com.example.data.common.DataLoadErrorReporter
 import com.example.data.common.ListenerFallbackState
 import com.example.data.firestore.safeBoolean
+import com.example.data.firestore.safeLong
 import com.example.data.firestore.safeNullableString
 import com.example.data.firestore.safeString
 import com.example.domain.auth.AccountDeletionPlan
 import com.example.domain.auth.AccountDeletionPolicy
 import com.example.domain.auth.AuthRepository
 import com.example.domain.auth.Leader
+import com.example.domain.auth.LeadershipSuccessionPolicy
 import com.example.domain.auth.LeadershipTransferPolicy
 import com.example.domain.auth.RecentLoginPolicy
 import com.example.domain.common.UserFacingException
@@ -19,6 +21,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -44,10 +47,17 @@ class AuthRepositoryImpl(
 
     companion object {
         private const val TAG = "AuthRepository"
+        private const val HEARTBEAT_THROTTLE_MILLIS = 60_000L
     }
 
     @Volatile
     private var cachedLeader: Leader? = null
+
+    @Volatile
+    private var lastHeartbeatUid: String? = null
+
+    @Volatile
+    private var lastHeartbeatAtMillis: Long = 0L
 
     override val currentUser: FirebaseUser?
         get() = dataSource.currentUser
@@ -61,6 +71,7 @@ class AuthRepositoryImpl(
         val result = dataSource.signInWithEmail(email, password)
         return result.map { user ->
             ensureLeaderDocument(user)
+            updateLastSeenInternal(force = true)
             onLoginSuccess?.invoke()
             user
         }
@@ -70,6 +81,7 @@ class AuthRepositoryImpl(
         val result = dataSource.signInWithGoogle(idToken)
         return result.map { user ->
             ensureLeaderDocument(user)
+            updateLastSeenInternal(force = true)
             onLoginSuccess?.invoke()
             user
         }
@@ -107,7 +119,9 @@ class AuthRepositoryImpl(
             LeaderFields.ROLE to LeaderFields.ROLE_LEADER,
             LeaderFields.IS_MAIN_LEADER to false,
             LeaderFields.STATUS to LeaderFields.STATUS_PENDING,
-            LeaderFields.UNIT_ID to LeaderFields.DEFAULT_UNIT_ID
+            LeaderFields.UNIT_ID to LeaderFields.DEFAULT_UNIT_ID,
+            LeaderFields.SUCCESSOR_UID to "",
+            LeaderFields.LAST_SEEN_MILLIS to 0L
         )
 
         try {
@@ -176,7 +190,9 @@ class AuthRepositoryImpl(
                     LeaderFields.ROLE to LeaderFields.ROLE_LEADER,
                     LeaderFields.IS_MAIN_LEADER to false,
                     LeaderFields.STATUS to LeaderFields.STATUS_PENDING,
-                    LeaderFields.UNIT_ID to LeaderFields.DEFAULT_UNIT_ID
+                    LeaderFields.UNIT_ID to LeaderFields.DEFAULT_UNIT_ID,
+                    LeaderFields.SUCCESSOR_UID to "",
+                    LeaderFields.LAST_SEEN_MILLIS to System.currentTimeMillis()
                 )
                 docRef.set(leaderData).await()
                 Log.d(TAG, "Leader document created successfully for ${user.uid}")
@@ -198,6 +214,8 @@ class AuthRepositoryImpl(
 
     override fun logout() {
         cachedLeader = null
+        lastHeartbeatUid = null
+        lastHeartbeatAtMillis = 0L
         onLogout?.invoke()
         dataSource.signOut()
     }
@@ -214,6 +232,8 @@ class AuthRepositoryImpl(
             val isMainLeader = doc.safeBoolean(LeaderFields.IS_MAIN_LEADER, false)
             val status = doc.safeString(LeaderFields.STATUS, LeaderFields.STATUS_PENDING)
             val unitId = doc.safeString(LeaderFields.UNIT_ID, LeaderFields.DEFAULT_UNIT_ID)
+            val successorUid = doc.safeString(LeaderFields.SUCCESSOR_UID, "")
+            val lastSeenMillis = doc.safeLong(LeaderFields.LAST_SEEN_MILLIS, 0L)
             Leader(
                 uid = uid,
                 fullName = fullName.trim(),
@@ -222,7 +242,9 @@ class AuthRepositoryImpl(
                 isMainLeader = isMainLeader,
                 status = status,
                 unitId = unitId,
-                isSuperAdmin = false
+                isSuperAdmin = false,
+                successorUid = successorUid,
+                lastSeenMillis = lastSeenMillis
             )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to map leader document ${doc.id}", e)
@@ -488,6 +510,8 @@ class AuthRepositoryImpl(
             }
 
             cachedLeader = null
+            lastHeartbeatUid = null
+            lastHeartbeatAtMillis = 0L
             onLogout?.invoke()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -497,6 +521,153 @@ class AuthRepositoryImpl(
             Result.failure(UserFacingException("يرجى تسجيل الخروج والدخول مرة أخرى قبل الحذف.", e))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to delete account for $uid", e)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateLastSeen(): Result<Unit> = updateLastSeenInternal(force = false)
+
+    private suspend fun updateLastSeenInternal(force: Boolean): Result<Unit> {
+        val uid = dataSource.currentUser?.uid ?: return Result.success(Unit)
+        val now = System.currentTimeMillis()
+        if (!force &&
+            lastHeartbeatUid == uid &&
+            (now - lastHeartbeatAtMillis) < HEARTBEAT_THROTTLE_MILLIS
+        ) {
+            return Result.success(Unit)
+        }
+        return try {
+            firestore.collection(LeaderFields.COLLECTION_LEADERS)
+                .document(uid)
+                .update(LeaderFields.LAST_SEEN_MILLIS, now)
+                .await()
+            lastHeartbeatUid = uid
+            lastHeartbeatAtMillis = now
+            cachedLeader = cachedLeader?.takeIf { it.uid == uid }?.copy(lastSeenMillis = now)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Silent lastSeenMillis update skipped for $uid", e)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateSuccessor(successorUid: String): Result<Unit> {
+        val currentUid = dataSource.currentUser?.uid
+            ?: return Result.failure(UserFacingException("المستخدم غير مسجل"))
+        val trimmedSuccessor = successorUid.trim()
+        if (trimmedSuccessor == currentUid) {
+            return Result.failure(UserFacingException("لا يمكن اختيار نفسك كخليفة"))
+        }
+
+        return try {
+            val currentRef = firestore.collection(LeaderFields.COLLECTION_LEADERS).document(currentUid)
+            val currentSnap = currentRef.get().await()
+            val currentLeader = if (currentSnap.exists()) mapSnapshotToLeader(currentSnap) else null
+            if (currentLeader == null ||
+                currentLeader.status != LeaderFields.STATUS_APPROVED ||
+                !currentLeader.isMainLeader
+            ) {
+                return Result.failure(UserFacingException("هذا الإجراء متاح للقائد الرئيسي فقط"))
+            }
+
+            if (trimmedSuccessor.isNotEmpty()) {
+                val targetSnap = firestore.collection(LeaderFields.COLLECTION_LEADERS)
+                    .document(trimmedSuccessor)
+                    .get()
+                    .await()
+                val targetLeader = if (targetSnap.exists()) mapSnapshotToLeader(targetSnap) else null
+                if (targetLeader == null || targetLeader.status != LeaderFields.STATUS_APPROVED) {
+                    return Result.failure(UserFacingException("يجب اختيار قائد معتمد كخليفة"))
+                }
+            }
+
+            currentRef.update(LeaderFields.SUCCESSOR_UID, trimmedSuccessor).await()
+            cachedLeader = currentLeader.copy(successorUid = trimmedSuccessor)
+            Log.d(TAG, "Updated successorUid for $currentUid")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UserFacingException) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to update successorUid for $currentUid", e)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun checkAndExecuteAutoSuccession(): Result<Boolean> {
+        val currentUid = dataSource.currentUser?.uid ?: return Result.success(false)
+        return try {
+            val leadersCollection = firestore.collection(LeaderFields.COLLECTION_LEADERS)
+            val currentRef = leadersCollection.document(currentUid)
+            val currentSnap = currentRef.get(Source.SERVER).await()
+            val currentLeader = (if (currentSnap.exists()) mapSnapshotToLeader(currentSnap) else null)
+                ?: return Result.success(false)
+
+            if (currentLeader.status != LeaderFields.STATUS_APPROVED || currentLeader.isMainLeader) {
+                return Result.success(false)
+            }
+
+            val mainLeadersSnap = leadersCollection
+                .whereEqualTo(LeaderFields.IS_MAIN_LEADER, true)
+                .get(Source.SERVER)
+                .await()
+            val mainLeaders = mainLeadersSnap.documents.mapNotNull { mapSnapshotToLeader(it) }
+
+            val preCheck = LeadershipSuccessionPolicy.evaluate(
+                currentLeader = currentLeader,
+                mainLeaders = mainLeaders,
+                nowMillis = System.currentTimeMillis()
+            )
+            if (preCheck !is LeadershipSuccessionPolicy.Decision.TransferToCurrentLeader) {
+                return Result.success(false)
+            }
+
+            val oldMainRef = leadersCollection.document(preCheck.oldMainLeaderUid)
+            val transferred = firestore.runTransaction { tx ->
+                val txOldSnap = tx.get(oldMainRef)
+                val txCurrentSnap = tx.get(currentRef)
+                val txOld = if (txOldSnap.exists()) mapSnapshotToLeader(txOldSnap) else null
+                val txCurrent = if (txCurrentSnap.exists()) mapSnapshotToLeader(txCurrentSnap) else null
+
+                val txDecision = LeadershipSuccessionPolicy.evaluate(
+                    currentLeader = txCurrent,
+                    mainLeaders = listOfNotNull(txOld),
+                    nowMillis = System.currentTimeMillis()
+                )
+                if (txDecision !is LeadershipSuccessionPolicy.Decision.TransferToCurrentLeader) {
+                    false
+                } else {
+                    tx.update(
+                        oldMainRef,
+                        mapOf(
+                            LeaderFields.IS_MAIN_LEADER to false,
+                            LeaderFields.SUCCESSOR_UID to ""
+                        )
+                    )
+                    tx.update(
+                        currentRef,
+                        mapOf(
+                            LeaderFields.IS_MAIN_LEADER to true,
+                            LeaderFields.SUCCESSOR_UID to "",
+                            LeaderFields.SUCCEEDED_FROM_UID to txDecision.oldMainLeaderUid
+                        )
+                    )
+                    true
+                }
+            }.await()
+
+            if (transferred) {
+                cachedLeader = null
+                Log.i(TAG, "Auto-succession transferred main leadership to $currentUid")
+            }
+            Result.success(transferred)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Auto-succession check skipped or failed for $currentUid", e)
             Result.failure(e)
         }
     }

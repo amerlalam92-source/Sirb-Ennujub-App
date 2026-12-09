@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,20 +49,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.auth.LeaderFields
 import com.example.data.common.DataLoadError
 import com.example.data.common.DataLoadErrorKind
 import com.example.data.common.WriteFailure
 import com.example.data.common.WriteFailureKind
 import com.example.data.settings.LocalSettingsCache
+import com.example.domain.auth.LeadershipSuccessionPolicy
 import com.example.domain.preferences.ThemeMode
 import com.example.navigation.ScoutNavGraph
 import com.example.presentation.auth.LoginViewModel
+import com.example.presentation.common.AppAlertDialog
 import com.example.presentation.common.FontScalePolicy
 import com.example.presentation.common.ForceUpdateScreen
 import com.example.presentation.common.LocalAppDensity
@@ -68,8 +77,10 @@ import com.example.presentation.common.UiScaleDialog
 import com.example.presentation.update.AppUpdater
 import com.example.presentation.update.UpdateViewModel
 import com.example.ui.theme.ScoutTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * النشاط الرئيسي للتطبيق (MainActivity)
@@ -98,6 +109,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         updateViewModel.onAppResumed(applicationContext)
+        if (appContainer.authRepository.currentUser != null) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                appContainer.authRepository.updateLastSeen()
+            }
+        }
     }
 
     override fun onPause() {
@@ -218,6 +234,32 @@ class MainActivity : ComponentActivity() {
                     val dataLoadErrors by appContainer.dataLoadErrorReporter.errors.collectAsStateWithLifecycle()
                     val writeFailures by appContainer.writeFailureReporter.failures.collectAsStateWithLifecycle()
                     var dismissedErrors by remember { mutableStateOf<Map<String, DataLoadError>>(emptyMap()) }
+                    var showAutoSuccessionDialog by rememberSaveable { mutableStateOf(false) }
+                    var lastSuccessionCheckedUid by rememberSaveable { mutableStateOf<String?>(null) }
+
+                    LaunchedEffect(currentLeader?.uid, currentLeader?.status, currentLeader?.isMainLeader) {
+                        val leader = currentLeader
+                        if (leader == null) {
+                            lastSuccessionCheckedUid = null
+                            return@LaunchedEffect
+                        }
+                        if (leader.status == LeaderFields.STATUS_APPROVED) {
+                            scope.launch(Dispatchers.IO) {
+                                appContainer.authRepository.updateLastSeen()
+                            }
+                            if (!leader.isMainLeader && lastSuccessionCheckedUid != leader.uid) {
+                                val result = withContext(Dispatchers.IO) {
+                                    appContainer.checkAndExecuteAutoSuccessionUseCase()
+                                }
+                                if (result.isSuccess) {
+                                    lastSuccessionCheckedUid = leader.uid
+                                    if (result.getOrDefault(false)) {
+                                        showAutoSuccessionDialog = true
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     LaunchedEffect(dataLoadErrors) {
                         dismissedErrors = dismissedErrors.filter { (source, err) ->
@@ -292,6 +334,10 @@ class MainActivity : ComponentActivity() {
                                 downloadError = updateDownloadError,
                                 onUpdateClick = { updateViewModel.startUpdateDownload(appContext) },
                                 apkUrl = appUpdateInfo?.apkUrl.orEmpty()
+                            )
+                        } else if (showAutoSuccessionDialog) {
+                            AutoSuccessionNoticeDialog(
+                                onConfirm = { showAutoSuccessionDialog = false }
                             )
                         }
                     }
@@ -455,4 +501,50 @@ private fun WriteFailureBanner(
             }
         }
     }
+}
+
+@Composable
+fun AutoSuccessionNoticeDialog(
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AppAlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        ),
+        modifier = modifier.testTag("auto_succession_notice_dialog"),
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.AdminPanelSettings,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Text(
+                text = stringResource(id = R.string.auto_succession_dialog_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            Text(
+                text = LeadershipSuccessionPolicy.SUCCESSION_NOTICE_MESSAGE,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("confirm_auto_succession_dialog_button")
+            ) {
+                Text(
+                    text = stringResource(id = R.string.auto_succession_dialog_confirm),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    )
 }

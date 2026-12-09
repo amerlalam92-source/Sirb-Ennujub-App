@@ -20,6 +20,7 @@ import com.example.domain.activity.usecases.ObserveUpcomingActivitiesUseCase
 import com.example.domain.activity.usecases.UpdateActivityReportUseCase
 import com.example.domain.activity.usecases.UpdateActivityUseCase
 import com.example.domain.auth.AuthRepository
+import com.example.domain.auth.usecases.CheckAndExecuteAutoSuccessionUseCase
 import com.example.domain.scout.ScoutRepository
 import com.example.domain.scout.usecases.AddScoutUseCase
 import com.example.domain.scout.usecases.ArchiveScoutUseCase
@@ -50,6 +51,7 @@ interface AppContainer {
     val dataLoadErrorReporter: com.example.data.common.DataLoadErrorReporter
     val writeFailureReporter: com.example.data.common.WriteFailureReporter
     val authRepository: AuthRepository
+    val checkAndExecuteAutoSuccessionUseCase: CheckAndExecuteAutoSuccessionUseCase
     val googleSignInHelper: com.example.data.auth.GoogleSignInHelper
     val firestore: FirebaseFirestore
 
@@ -265,6 +267,10 @@ class DefaultAppContainer(
                 }
             }
         )
+    }
+
+    override val checkAndExecuteAutoSuccessionUseCase: CheckAndExecuteAutoSuccessionUseCase by lazy {
+        CheckAndExecuteAutoSuccessionUseCase(authRepository)
     }
 
     override val googleSignInHelper: com.example.data.auth.GoogleSignInHelper by lazy {

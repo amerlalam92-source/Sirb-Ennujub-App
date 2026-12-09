@@ -39,4 +39,21 @@ interface AuthRepository {
      */
     suspend fun updateMainLeader(newLeaderId: String): Result<Unit>
     suspend fun deleteAccount(user: FirebaseUser): Result<Unit>
+
+    /**
+     * Silently updates the current leader's lastSeenMillis heartbeat in Firestore.
+     */
+    suspend fun updateLastSeen(): Result<Unit> = Result.success(Unit)
+
+    /**
+     * Updates the current main leader's designated successor UID in Firestore.
+     */
+    suspend fun updateSuccessor(successorUid: String): Result<Unit> = Result.success(Unit)
+
+    /**
+     * Evaluates the 7-day dead man's switch and atomically transfers main leadership
+     * to the current leader if they are the designated successor and the main leader
+     * has been inactive for over 7 days.
+     */
+    suspend fun checkAndExecuteAutoSuccession(): Result<Boolean> = Result.success(false)
 }

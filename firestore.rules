@@ -37,8 +37,14 @@ service cloud.firestore {
     }
     match /leaders/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isApprovedLeader());
-      allow create: if isSignedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'photoUrl', 'createdAt', 'role', 'isMainLeader', 'status', 'unitId']) && request.resource.data.uid == uid && request.resource.data.role == 'leader' && request.resource.data.status == 'pending' && request.resource.data.isMainLeader == false && request.resource.data.fullName is string && request.resource.data.fullName.size() <= 200 && request.resource.data.email is string && request.resource.data.email.size() <= 320;
-      allow update: if (isSignedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl', 'fullName', 'email', 'createdAt'])) || (isApprovedMainLeader() && request.auth.uid != uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isMainLeader'])) || (isApprovedMainLeader() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader']) && request.resource.data.isMainLeader == false);
+      allow create: if isSignedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'photoUrl', 'createdAt', 'role', 'isMainLeader', 'status', 'unitId', 'successorUid', 'lastSeenMillis']) && request.resource.data.uid == uid && request.resource.data.role == 'leader' && request.resource.data.status == 'pending' && request.resource.data.isMainLeader == false && request.resource.data.fullName is string && request.resource.data.fullName.size() <= 200 && request.resource.data.email is string && request.resource.data.email.size() <= 320;
+      allow update: if (isSignedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl', 'fullName', 'email', 'createdAt']))
+        || (isSignedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenMillis']) && request.resource.data.lastSeenMillis is int && request.resource.data.lastSeenMillis > 0)
+        || (isApprovedMainLeader() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['successorUid']) && request.resource.data.successorUid is string && request.resource.data.successorUid != uid)
+        || (isApprovedMainLeader() && request.auth.uid != uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'isMainLeader']))
+        || (isApprovedMainLeader() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader']) && request.resource.data.isMainLeader == false)
+        || (isApprovedLeader() && request.auth.uid != uid && resource.data.get('isMainLeader', false) == true && resource.data.get('successorUid', '') == request.auth.uid && resource.data.get('lastSeenMillis', 0) > 0 && resource.data.lastSeenMillis < request.time.toMillis() - 604800000 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader', 'successorUid']) && request.resource.data.isMainLeader == false && request.resource.data.get('successorUid', '') == '')
+        || (isApprovedLeader() && request.auth.uid == uid && resource.data.get('isMainLeader', false) == false && request.resource.data.get('isMainLeader', false) == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMainLeader', 'successorUid', 'succeededFromUid']) && request.resource.data.get('successorUid', '') == '' && request.resource.data.succeededFromUid is string && request.resource.data.succeededFromUid != uid && get(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.get('isMainLeader', false) == true && get(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.get('successorUid', '') == request.auth.uid && get(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.get('lastSeenMillis', 0) > 0 && get(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.lastSeenMillis < request.time.toMillis() - 604800000 && getAfter(/databases/$(database)/documents/leaders/$(request.resource.data.succeededFromUid)).data.get('isMainLeader', true) == false);
       allow delete: if (isSignedIn() && request.auth.uid == uid && !isApprovedMainLeader()) || (isApprovedMainLeader() && request.auth.uid != uid);
     }
     match /settings/app_update { allow read: if isSignedIn(); allow write: if false; }
@@ -55,8 +61,7 @@ service cloud.firestore {
     }
     match /scouts/{scoutId} { allow read, write: if isApprovedLeader(); }
     match /activities/{activityId} {
-      allow read: if isApprovedLeader();
-      allow create, update: if isApprovedLeader();
+      allow read, create, update: if isApprovedLeader();
       allow delete: if isApprovedMainLeader();
       match /attendance/{attendanceId} { allow read, write: if isApprovedLeader(); }
     }
@@ -77,8 +82,7 @@ service cloud.firestore {
       allow delete: if isApprovedLeader() && (!isAuditTxType(resource.data.get('type', '')) || isApprovedMainLeader());
     }
     match /finance_subscriptions/{docId} {
-      allow read: if isApprovedLeader();
-      allow create, update: if isApprovedLeader();
+      allow read, create, update: if isApprovedLeader();
       allow delete: if isApprovedMainLeader();
     }
     match /finance_settings/{docId} {

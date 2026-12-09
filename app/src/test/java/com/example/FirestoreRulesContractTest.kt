@@ -141,4 +141,27 @@ class FirestoreRulesContractTest {
             activityLogBlock.contains("allow delete: if isApprovedMainLeader()")
         )
     }
+
+    @Test
+    fun `leaders rules allow heartbeat, successor selection, and 7-day atomic succession`() {
+        val rules = readFirestoreRules()
+        val leadersBlockMatch = Regex("""match\s+/leaders/\{uid\}\s*\{([^}]*)\}""").find(rules)
+        assertTrue("Missing /leaders/{uid} match block", leadersBlockMatch != null)
+        val leadersBlock = leadersBlockMatch!!.groupValues[1]
+
+        val createLineMatch = Regex("""allow\s+create\s*:[^;]*;""").find(leadersBlock)
+        assertTrue("Missing allow create rule inside /leaders/{uid}", createLineMatch != null)
+        val createRule = createLineMatch!!.value
+        assertTrue("create rule must allow successorUid", createRule.contains("'successorUid'"))
+        assertTrue("create rule must allow lastSeenMillis", createRule.contains("'lastSeenMillis'"))
+
+        val updateLineMatch = Regex("""allow\s+update\s*:[^;]*;""").find(leadersBlock)
+        assertTrue("Missing allow update rule inside /leaders/{uid}", updateLineMatch != null)
+        val updateRule = updateLineMatch!!.value
+        assertTrue("update rule must allow lastSeenMillis heartbeat", updateRule.contains("hasOnly(['lastSeenMillis'])"))
+        assertTrue("update rule must allow main leader successorUid update", updateRule.contains("hasOnly(['successorUid'])"))
+        assertTrue("update rule must check 7-day threshold 604800000", updateRule.contains("604800000"))
+        assertTrue("update rule must verify old main leader demotion atomically with getAfter", updateRule.contains("getAfter("))
+        assertFalse("leaders update rule must never allow setting isMainLeader == true", updateRule.contains("isMainLeader == true"))
+    }
 }

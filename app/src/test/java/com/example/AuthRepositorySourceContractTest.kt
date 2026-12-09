@@ -76,4 +76,41 @@ class AuthRepositorySourceContractTest {
             updateMainLeaderBody.contains("runTransaction")
         )
     }
+
+    @Test
+    fun `AuthRepositoryImpl maps successor fields and executes auto-succession via runTransaction`() {
+        val source = readAuthRepositoryImpl()
+
+        val mapBody = extractFunctionBody(
+            source,
+            "private fun mapSnapshotToLeader(doc: DocumentSnapshot)"
+        )
+        assertTrue(mapBody.contains("LeaderFields.SUCCESSOR_UID"))
+        assertTrue(mapBody.contains("LeaderFields.LAST_SEEN_MILLIS"))
+
+        val successionBody = extractFunctionBody(
+            source,
+            "override suspend fun checkAndExecuteAutoSuccession()"
+        )
+        assertTrue(
+            "checkAndExecuteAutoSuccession must evaluate LeadershipSuccessionPolicy",
+            successionBody.contains("LeadershipSuccessionPolicy.evaluate")
+        )
+        assertTrue(
+            "checkAndExecuteAutoSuccession must use firestore.runTransaction",
+            successionBody.contains("runTransaction")
+        )
+        assertTrue(
+            "checkAndExecuteAutoSuccession must clear successorUid",
+            successionBody.contains("LeaderFields.SUCCESSOR_UID to \"\"")
+        )
+        assertTrue(
+            "checkAndExecuteAutoSuccession must promote current leader",
+            successionBody.contains("LeaderFields.IS_MAIN_LEADER to true")
+        )
+        assertTrue(
+            "checkAndExecuteAutoSuccession must demote old main leader",
+            successionBody.contains("LeaderFields.IS_MAIN_LEADER to false")
+        )
+    }
 }

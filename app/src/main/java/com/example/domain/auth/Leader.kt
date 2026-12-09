@@ -12,5 +12,7 @@ data class Leader(
     val status: String = "pending", // "pending", "approved", "rejected"
     val unitId: String = "default",
     val isSuperAdmin: Boolean = false,
-    val joinRequestStatus: String = "approved"
+    val joinRequestStatus: String = "approved",
+    val successorUid: String = "",
+    val lastSeenMillis: Long = 0L
 )

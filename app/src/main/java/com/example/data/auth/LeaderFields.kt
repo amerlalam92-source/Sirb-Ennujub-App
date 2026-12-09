@@ -15,6 +15,9 @@ object LeaderFields {
     const val IS_MAIN_LEADER = "isMainLeader"
     const val STATUS = "status"
     const val UNIT_ID = "unitId"
+    const val SUCCESSOR_UID = "successorUid"
+    const val LAST_SEEN_MILLIS = "lastSeenMillis"
+    const val SUCCEEDED_FROM_UID = "succeededFromUid"
 
     const val ROLE_LEADER = "leader"
     const val STATUS_PENDING = "pending"
@@ -34,7 +37,9 @@ object LeaderFields {
         ROLE,
         IS_MAIN_LEADER,
         STATUS,
-        UNIT_ID
+        UNIT_ID,
+        SUCCESSOR_UID,
+        LAST_SEEN_MILLIS
     )
 
     val SELF_ALLOWED_UPDATE_KEYS = setOf(

@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import com.example.domain.settings.BrandingRepository
 import com.example.domain.settings.CustomTerms
@@ -78,12 +79,39 @@ class SettingsViewModel(
     private val actionGuard = InFlightGuard()
 
     init {
-        // مراقبة حالة القائد الحالي (هل هو قائد رئيسي)
+        // مراقبة حالة القائد الحالي (هل هو قائد رئيسي وخليفته المحدد)
         viewModelScope.launch {
             authRepository.observeCurrentLeader().collect { leader ->
                 val isMain = leader?.isMainLeader == true
+                val uid = leader?.uid.orEmpty()
+                val successorUid = leader?.successorUid.orEmpty()
                 _isMainLeader.value = isMain
-                _uiState.update { it.copy(isMainLeader = isMain) }
+                _uiState.update { current ->
+                    current.copy(
+                        isMainLeader = isMain,
+                        currentLeaderUid = uid,
+                        successorUid = successorUid,
+                        approvedLeadersForSuccession = current.approvedLeadersForSuccession.filter { it.uid != uid }
+                    )
+                }
+            }
+        }
+        // مراقبة قائمة القادة المعتمدين لاختيار خليفة القائد الرئيسي
+        viewModelScope.launch {
+            try {
+                authRepository.observeApprovedLeaders()
+                    .catch { /* تجاهل خطأ دفق القادة عند عدم التوفر */ }
+                    .collect { approved ->
+                        _uiState.update { current ->
+                            current.copy(
+                                approvedLeadersForSuccession = approved.filter {
+                                    it.uid.isNotBlank() && it.uid != current.currentLeaderUid
+                                }
+                            )
+                        }
+                    }
+            } catch (_: Exception) {
+                // تجاهل عند عدم توفر الدفق في الاختبارات الوهمية
             }
         }
         // مراقبة الكلمات والمصطلحات المخصصة
@@ -640,6 +668,36 @@ class SettingsViewModel(
             return Result.failure(Exception("غير مصرح"))
         }
         return brandingRepository.updateLogo(base64)
+    }
+
+    fun updateSuccessor(successorUid: String) {
+        if (!_isMainLeader.value) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("هذا الإجراء متاح للقائد الرئيسي فقط"))
+            }
+            return
+        }
+        viewModelScope.launchGuarded(actionGuard, "update_successor") {
+            _uiState.update { it.copy(isSavingSuccessor = true) }
+            try {
+                val result = authRepository.updateSuccessor(successorUid)
+                if (result.isSuccess) {
+                    _uiState.update { it.copy(successorUid = successorUid.trim()) }
+                    _events.emit(SettingsEvent.ShowMessage("تم حفظ خليفة القائد الرئيسي بنجاح"))
+                } else {
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                result.exceptionOrNull(),
+                                "فشل حفظ خليفة القائد الرئيسي، يرجى المحاولة لاحقاً"
+                            )
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isSavingSuccessor = false) }
+            }
+        }
     }
 
     fun updateCustomTerms(newTerms: CustomTerms, context: Context? = null) {
