@@ -88,14 +88,20 @@ class EvaluationRepositoryImpl(
     }
 
     override suspend fun saveEvaluation(evaluation: ScoutEvaluation): Result<Unit> {
-        val currentUnitId = evaluation.unitId ?: authRepository?.getCurrentLeader()?.unitId
-        val docId = "${evaluation.scoutId}_${evaluation.activityId}_${evaluation.leaderId}"
+        val currentUid = currentUserId.ifBlank { evaluation.leaderId }
+        val sanitizedEvaluation = if (currentUserId.isNotBlank()) {
+            evaluation.copy(leaderId = currentUserId)
+        } else {
+            evaluation
+        }
+        val currentUnitId = sanitizedEvaluation.unitId ?: authRepository?.getCurrentLeader()?.unitId
+        val docId = "${sanitizedEvaluation.scoutId}_${sanitizedEvaluation.activityId}_${sanitizedEvaluation.leaderId}"
         val isNew = evaluation.id.isBlank()
-        val result = dataSource.saveEvaluation(evaluation.copy(id = docId, unitId = currentUnitId))
+        val result = dataSource.saveEvaluation(sanitizedEvaluation.copy(id = docId, unitId = currentUnitId))
         if (result.isSuccess) {
             activityLogDataSource?.logActivity(
-                userId = currentUserId.ifBlank { evaluation.leaderId },
-                userName = currentUserName.ifBlank { evaluation.leaderName },
+                userId = currentUid,
+                userName = currentUserName.ifBlank { sanitizedEvaluation.leaderName },
                 action = if (isNew) "add" else "update",
                 targetType = "evaluation",
                 targetId = docId,

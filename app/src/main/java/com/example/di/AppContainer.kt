@@ -753,7 +753,7 @@ class DefaultAppContainer(
     }
 
     override val evaluationFirestoreDataSource: com.example.data.evaluation.EvaluationFirestoreDataSource by lazy {
-        com.example.data.evaluation.EvaluationFirestoreDataSource(firestore)
+        com.example.data.evaluation.EvaluationFirestoreDataSource(firestore, firebaseAuth)
     }
 
     override val evaluationRepository: com.example.domain.evaluation.EvaluationRepository by lazy {

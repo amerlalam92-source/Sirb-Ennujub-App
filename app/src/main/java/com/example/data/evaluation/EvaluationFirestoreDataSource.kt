@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.domain.evaluation.CriteriaType
 import com.example.domain.evaluation.EvaluationCriteria
 import com.example.domain.evaluation.ScoutEvaluation
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
@@ -15,7 +16,8 @@ import kotlinx.coroutines.tasks.await
  * مصدر بيانات فايربيس لمعايير وتقييمات الأشبال (Evaluation Firestore Data Source)
  */
 class EvaluationFirestoreDataSource(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val firebaseAuth: FirebaseAuth = FirebaseAuth.getInstance()
 ) {
     private val criteriaCollection = firestore.collection("evaluation_criteria")
     private val evaluationsCollection = firestore.collection("evaluations")
@@ -139,8 +141,11 @@ class EvaluationFirestoreDataSource(
 
     suspend fun saveEvaluation(evaluation: ScoutEvaluation): Result<Unit> {
         return try {
-            val docId = "${evaluation.scoutId}_${evaluation.activityId}_${evaluation.leaderId}"
-            val toSave = evaluation.copy(id = docId)
+            val currentUid = firebaseAuth.currentUser?.uid
+                ?: return Result.failure(IllegalStateException("User not logged in"))
+            val sanitizedEvaluation = evaluation.copy(leaderId = currentUid)
+            val docId = "${sanitizedEvaluation.scoutId}_${sanitizedEvaluation.activityId}_$currentUid"
+            val toSave = sanitizedEvaluation.copy(id = docId)
 
             var quranId: String? = null
             var notebookId: String? = null
@@ -157,8 +162,8 @@ class EvaluationFirestoreDataSource(
 
                 if (quranId != null || notebookId != null) {
                     val existingSnapshot = evaluationsCollection
-                        .whereEqualTo("scoutId", evaluation.scoutId)
-                        .whereEqualTo("activityId", evaluation.activityId)
+                        .whereEqualTo("scoutId", sanitizedEvaluation.scoutId)
+                        .whereEqualTo("activityId", sanitizedEvaluation.activityId)
                         .get()
                         .await()
                     val existingEvals = existingSnapshot.documents.mapNotNull { mapDocumentToEvaluation(it) }
@@ -183,13 +188,13 @@ class EvaluationFirestoreDataSource(
 
             evaluationsCollection.document(docId).set(mapEvaluationToMap(toSave)).await()
 
-            val newQuranScore = if (quranId != null) evaluation.criteriaScores[quranId] else null
-            val newNotebookScore = if (notebookId != null) evaluation.criteriaScores[notebookId] else null
+            val newQuranScore = if (quranId != null) sanitizedEvaluation.criteriaScores[quranId] else null
+            val newNotebookScore = if (notebookId != null) sanitizedEvaluation.criteriaScores[notebookId] else null
 
             val changes = mutableListOf<String>()
             val meta = hashMapOf<String, Any?>(
-                "scoutId" to evaluation.scoutId,
-                "activityId" to evaluation.activityId
+                "scoutId" to sanitizedEvaluation.scoutId,
+                "activityId" to sanitizedEvaluation.activityId
             )
 
             if (newQuranScore != null && newQuranScore != oldQuranScore) {
@@ -207,15 +212,15 @@ class EvaluationFirestoreDataSource(
             if (changes.isNotEmpty()) {
                 try {
                     val logEntry = com.example.data.log.ActivityLogEntryBuilder.build(
-                        userId = evaluation.leaderId,
-                        userName = evaluation.leaderName,
+                        userId = sanitizedEvaluation.leaderId,
+                        userName = sanitizedEvaluation.leaderName,
                         action = "update",
                         targetType = "evaluation",
                         targetId = docId,
-                        targetName = "تقييم القرآن والكراس (${evaluation.activityId})",
+                        targetName = "تقييم القرآن والكراس (${sanitizedEvaluation.activityId})",
                         details = changes.joinToString(" | "),
                         meta = meta,
-                        unitId = evaluation.unitId
+                        unitId = sanitizedEvaluation.unitId
                     )
                     if (logEntry != null) {
                         firestore.collection("activity_log").add(logEntry).await()

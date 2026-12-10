@@ -143,8 +143,29 @@ service cloud.firestore {
       allow create: if isApprovedLeader() && docId == 'defaults';
       allow update, delete: if isApprovedMainLeader() && docId == 'defaults';
     }
-    match /evaluation_criteria/{docId} { allow read, write: if isApprovedLeader(); }
-    match /evaluations/{docId} { allow read, write: if isApprovedLeader(); }
+    match /evaluation_criteria/{docId} {
+      allow read: if isApprovedLeader();
+      allow create: if isApprovedLeader(); // Seeding defaults
+      allow update, delete: if isApprovedMainLeader();
+    }
+
+    match /evaluations/{docId} {
+      allow read: if isApprovedLeader();
+      
+      // Ensure leaderId in the payload matches the authenticated user
+      allow create: if isApprovedLeader() 
+        && request.resource.data.leaderId == request.auth.uid 
+        && request.resource.data.keys().hasOnly(['id', 'scoutId', 'activityId', 'leaderId', 'leaderName', 'criteriaScores', 'penaltyAmount', 'penaltyReason', 'testedAmount', 'unitId', 'createdAt'])
+        && request.resource.data.scoutId is string 
+        && request.resource.data.activityId is string;
+        
+      allow update: if isApprovedLeader() 
+        && resource.data.leaderId == request.auth.uid
+        && request.resource.data.leaderId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['criteriaScores', 'penaltyAmount', 'penaltyReason', 'testedAmount', 'createdAt']);
+        
+      allow delete: if isApprovedLeader() && resource.data.leaderId == request.auth.uid;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }
