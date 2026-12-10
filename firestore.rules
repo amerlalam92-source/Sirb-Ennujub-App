@@ -14,11 +14,12 @@ service cloud.firestore {
     }
     function isAuditTxType(t) { return t.lower() in ['debt_payment', 'advance_payment']; }
     function validNewTx(d) {
-      return d.keys().hasOnly(['id', 'type', 'amount', 'date', 'description', 'category', 'source', 'scoutId', 'relatedActivityId', 'unitId', 'createdAt', 'createdBy', 'createdByName', 'isRolledBack', 'updatedAt'])
+      return d.keys().hasOnly(['id', 'type', 'amount', 'date', 'description', 'category', 'source', 'scoutId', 'relatedActivityId', 'unitId', 'createdAt', 'createdBy', 'createdByName', 'isRolledBack', 'updatedAt', 'allocationBreakdown'])
         && d.keys().hasAll(['type', 'amount', 'date', 'createdBy', 'isRolledBack'])
         && d.type in ['expense', 'donation', 'contribution', 'opening_balance', 'debt_payment', 'advance_payment']
         && d.amount is int && d.amount >= 0 && d.amount <= 100000000
-        && d.date is int && d.isRolledBack is bool;
+        && d.date is int && d.isRolledBack is bool
+        && (!('allocationBreakdown' in d) || d.allocationBreakdown is map);
     }
     function auditTxUpdateOk() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRolledBack', 'updatedAt'])

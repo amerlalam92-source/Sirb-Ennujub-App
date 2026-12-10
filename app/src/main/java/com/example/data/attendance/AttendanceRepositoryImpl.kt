@@ -590,7 +590,7 @@ class AttendanceRepositoryImpl(
                     )
                 }
                 val presentCount = rows.count {
-                    it.attendance?.attendanceStatus == AttendanceStatus.PRESENT
+                    it.attendance?.attendanceStatus?.isPresentOrLate == true
                 }
                 MeetingWithAttendance(
                     activity = activity,

@@ -1,8 +1,5 @@
 package com.example.presentation.leaders
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -47,12 +44,6 @@ class LeaderManagementViewModel(
 
     private val _events = MutableSharedFlow<LeaderManagementEvent>()
     val events: SharedFlow<LeaderManagementEvent> = _events.asSharedFlow()
-
-    var leaderToToggle by mutableStateOf<Leader?>(null)
-        private set
-
-    var isActionMakingMainLeader by mutableStateOf(true)
-        private set
 
     init {
         observeLeaders()
@@ -148,58 +139,6 @@ class LeaderManagementViewModel(
                 _uiState.update { it.copy(isActionInProgress = false) }
             }
         }
-    }
-
-    fun getMainLeadersCount(): Int {
-        return _uiState.value.approvedLeaders.count { it.isMainLeader }
-    }
-
-    fun onToggleMainLeaderClicked(leader: Leader) {
-        if (_uiState.value.isActionInProgress) return
-        val isRevoking = leader.isMainLeader
-        val mainLeadersCount = getMainLeadersCount()
-        if (isRevoking && mainLeadersCount <= 1) {
-            viewModelScope.launch {
-                _events.emit(LeaderManagementEvent.ShowMessage("لا يمكن إلغاء الرئاسة لأنه يجب أن يكون هناك قائد رئيسي واحد على الأقل."))
-            }
-            return
-        }
-
-        leaderToToggle = leader
-        isActionMakingMainLeader = !leader.isMainLeader
-    }
-
-    fun toggleMainLeader(leader: Leader) {
-        onToggleMainLeaderClicked(leader)
-    }
-
-    fun confirmToggleMainLeader() {
-        val leader = leaderToToggle ?: return
-        val newStatus = isActionMakingMainLeader
-        viewModelScope.launchGuarded(guard, key = "toggleMainLeader:${leader.uid}") {
-            _uiState.update { it.copy(isActionInProgress = true) }
-            try {
-                val result = authRepository.toggleMainLeader(leader.uid, newStatus)
-                if (result.isSuccess) {
-                    leaderToToggle = null
-                    _events.emit(LeaderManagementEvent.ShowMessage("تم التحديث بنجاح"))
-                } else {
-                    leaderToToggle = null
-                    _events.emit(
-                        LeaderManagementEvent.ShowMessage(
-                            UserErrorMapper.toArabic(result.exceptionOrNull(), "فشل تحديث صفة القائد")
-                        )
-                    )
-                }
-            } finally {
-                _uiState.update { it.copy(isActionInProgress = false) }
-            }
-        }
-    }
-
-    fun dismissToggleMainLeaderDialog() {
-        if (_uiState.value.isActionInProgress) return
-        leaderToToggle = null
     }
 
     class Factory(

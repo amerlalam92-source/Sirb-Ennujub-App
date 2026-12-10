@@ -18,7 +18,8 @@ data class FinanceTransaction(
     val createdAt: Long = System.currentTimeMillis(),
     val createdBy: String = "",
     val createdByName: String = "",
-    val isRolledBack: Boolean = false
+    val isRolledBack: Boolean = false,
+    val allocationBreakdown: Map<String, Int> = emptyMap()
 ) {
     fun isIncome(): Boolean = type != FinanceTransactionType.EXPENSE
 }

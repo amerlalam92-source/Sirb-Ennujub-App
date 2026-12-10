@@ -47,5 +47,6 @@ data class SubscriptionDetailUiState(
     val defaultUnexcused: Int = 100,
     val isSavingOverride: Boolean = false,
     val isMainLeader: Boolean = false,
-    val isDeletingCollections: Boolean = false
+    val isDeletingCollections: Boolean = false,
+    val isEditLocked: Boolean = false
 )

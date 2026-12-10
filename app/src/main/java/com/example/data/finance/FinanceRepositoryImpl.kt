@@ -4,6 +4,7 @@ import com.example.data.common.CompositeServerResultNotifier
 import com.example.data.common.attachServerResultListeners
 import com.example.data.common.singleShotResultCallback
 import com.example.data.firestore.safeInt
+import com.example.data.firestore.safeLong
 import com.example.data.firestore.safeNullableInt
 import com.example.data.firestore.safeNullableString
 import com.example.data.firestore.safeString
@@ -66,6 +67,15 @@ class FinanceRepositoryImpl(
 ) : FinanceRepository {
 
     companion object {
+        internal const val SEVEN_DAYS_MILLIS = 604_800_000L
+        internal const val MESSAGE_FINANCIAL_EDIT_LOCKED =
+            "لا يمكن تعديل التحصيلات المالية لنشاط مضى عليه أكثر من أسبوع."
+
+        internal fun isFinancialEditLocked(
+            activityDate: Long,
+            now: Long = System.currentTimeMillis()
+        ): Boolean = activityDate > 0L && activityDate < now - SEVEN_DAYS_MILLIS
+
         internal fun resolveAuditTransactionId(
             requestedId: String,
             existingIds: Set<String>,
@@ -855,6 +865,10 @@ class FinanceRepositoryImpl(
                     fallbackRecordedBy = currentUser?.uid,
                     fallbackRecordedByName = currentUser?.displayName ?: "قائد كشفي"
                 )
+                val allocationBreakdown = DebtAllocationCalculator.computeActivityBreakdown(
+                    originalSubscriptions = cachedSubs,
+                    allocation = allocation
+                )
                 val txCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_TRANSACTIONS)
                 val existingTxIds = try {
                     dataSource.observeAllTransactions().first().map { it.id }.toMutableSet()
@@ -868,9 +882,14 @@ class FinanceRepositoryImpl(
                         fallbackGenerator = { txCol.document().id }
                     )
                     existingTxIds.add(txDocId)
-                    val txUnitId = tx.unitId ?: leaderUnitId
+                    val txWithBreakdown = if (tx.type == FinanceTransactionType.DEBT_PAYMENT && allocationBreakdown.isNotEmpty()) {
+                        tx.copy(allocationBreakdown = allocationBreakdown)
+                    } else {
+                        tx
+                    }
+                    val txUnitId = txWithBreakdown.unitId ?: leaderUnitId
                     prepareTransactionForUpsertOffline(
-                        transaction = tx,
+                        transaction = txWithBreakdown,
                         docId = txDocId,
                         currentUnitId = txUnitId,
                         currentUser = currentUser,
@@ -1295,6 +1314,110 @@ class FinanceRepositoryImpl(
         }
     }
 
+    override suspend fun rollbackExactScoutDebts(
+        scoutId: String,
+        allocationBreakdown: Map<String, Int>,
+        excludeActivityId: String?
+    ): Result<Unit> {
+        if (scoutId.isBlank()) return Result.success(Unit)
+        val filteredEntries = allocationBreakdown.entries.filter { (actId, amount) ->
+            actId.isNotBlank() && amount > 0 && (excludeActivityId.isNullOrBlank() || actId != excludeActivityId)
+        }
+        if (filteredEntries.isEmpty()) return Result.success(Unit)
+
+        return try {
+            val currentUser = authRepository.currentUser
+            val leaderUnitId = authRepository.getCurrentLeader()?.unitId
+            val now = System.currentTimeMillis()
+            val subCol = firestore.collection(FinanceFirestoreDataSource.COLLECTION_SUBSCRIPTIONS)
+            var totalRolledBack = 0
+            var totalUpdatedCount = 0
+            var firstUpdatedSub: FinanceSubscription? = null
+
+            for (chunk in filteredEntries.chunked(500)) {
+                val chunkMap = chunk.associate { it.key to it.value }
+                val refs = chunk.map { (targetActivityId, _) ->
+                    subCol.document("${targetActivityId}_${scoutId}")
+                }
+                val chunkResult = firestore.runTransaction { tx ->
+                    val freshPairs = refs.mapNotNull { ref ->
+                        val snap = tx.get(ref)
+                        if (!snap.exists()) {
+                            null
+                        } else {
+                            dataSource.mapDocumentToSubscription(snap)?.let { sub -> ref to sub }
+                        }
+                    }
+                    val refsById = freshPairs.associate { (ref, sub) -> sub.id to ref }
+                    val freshSubs = freshPairs.map { it.second }
+                    val allocation = DebtAllocationCalculator.allocateExactRollback(
+                        subscriptions = freshSubs,
+                        allocationBreakdown = chunkMap,
+                        excludeActivityId = excludeActivityId,
+                        now = now
+                    )
+                    val deltasById = SubscriptionDeltaPlanner.planFromAllocation(
+                        originalSubscriptions = freshSubs,
+                        allocation = allocation,
+                        fallbackUnitId = leaderUnitId,
+                        fallbackRecordedBy = currentUser?.uid,
+                        fallbackRecordedByName = currentUser?.displayName ?: "قائد كشفي"
+                    ).associateBy { it.docId }
+
+                    val preparedSubs = allocation.updatedSubscriptions.mapNotNull { updated ->
+                        val ref = refsById[updated.id] ?: return@mapNotNull null
+                        val delta = deltasById[updated.id] ?: return@mapNotNull null
+                        val prepared = updated.copy(
+                            unitId = updated.unitId ?: leaderUnitId,
+                            recordedBy = updated.recordedBy.ifBlank { currentUser?.uid ?: "" },
+                            recordedByName = updated.recordedByName.ifBlank { currentUser?.displayName ?: "قائد كشفي" }
+                        )
+                        tx.update(ref, FinanceFirestoreDataSource.buildSubscriptionPaidDeltaUpdateMap(delta))
+                        prepared
+                    }
+
+                    TransactionDebtResult(
+                        appliedAmount = allocation.totalApplied,
+                        updatedCount = preparedSubs.size,
+                        firstUpdated = preparedSubs.firstOrNull()
+                    )
+                }.await()
+
+                totalRolledBack += chunkResult.appliedAmount
+                totalUpdatedCount += chunkResult.updatedCount
+                if (firstUpdatedSub == null) {
+                    firstUpdatedSub = chunkResult.firstUpdated
+                }
+            }
+
+            if (totalUpdatedCount > 0 && firstUpdatedSub != null) {
+                try {
+                    activityLogDataSource.logActivity(
+                        userId = currentUser?.uid ?: "",
+                        userName = currentUser?.displayName ?: "قائد كشفي",
+                        action = "update",
+                        targetType = "finance_subscription",
+                        targetId = firstUpdatedSub.id,
+                        targetName = "التراجع عن تسديد ديون: ${firstUpdatedSub.scoutFullName}",
+                        details = "استرجاع مبلغ $totalRolledBack دج عبر $totalUpdatedCount اشتراك(ات)",
+                        unitId = firstUpdatedSub.unitId ?: leaderUnitId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("FinanceRepo", "Error logging rollbackExactScoutDebts: ${e.message}", e)
+                }
+            }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("FinanceRepo", "Error rolling back exact scout debts: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
     override suspend fun reversePaymentTransactionAtomically(
         transaction: FinanceTransaction,
         excludeActivityId: String?,
@@ -1328,12 +1451,21 @@ class FinanceRepositoryImpl(
                             }
                             .sortedBy { it.activityDate }
                         if (cachedSubs.isNotEmpty()) {
-                            val allocation = DebtAllocationCalculator.allocateRollback(
-                                subscriptions = cachedSubs,
-                                amountToRollback = transaction.amount,
-                                excludeActivityId = excludeActivityId,
-                                now = now
-                            )
+                            val allocation = if (transaction.allocationBreakdown.isNotEmpty()) {
+                                DebtAllocationCalculator.allocateExactRollback(
+                                    subscriptions = cachedSubs,
+                                    allocationBreakdown = transaction.allocationBreakdown,
+                                    excludeActivityId = excludeActivityId,
+                                    now = now
+                                )
+                            } else {
+                                DebtAllocationCalculator.allocateRollback(
+                                    subscriptions = cachedSubs,
+                                    amountToRollback = transaction.amount,
+                                    excludeActivityId = excludeActivityId,
+                                    now = now
+                                )
+                            }
                             debtAllocation = allocation
                             deltas = SubscriptionDeltaPlanner.planFromAllocation(
                                 originalSubscriptions = cachedSubs,
@@ -1707,6 +1839,18 @@ class FinanceRepositoryImpl(
                     throw UserFacingException("لم يتم العثور على اشتراك هذا الشبل")
                 }
 
+                val resolvedActivityDate = if (existing.activityDate > 0L) {
+                    existing.activityDate
+                } else if (existing.activityId.isNotBlank()) {
+                    val actSnap = tx.get(firestore.collection("activities").document(existing.activityId))
+                    if (actSnap.exists()) actSnap.safeLong("startDate", 0L) else 0L
+                } else {
+                    0L
+                }
+                if (isFinancialEditLocked(resolvedActivityDate, now)) {
+                    throw UserFacingException(MESSAGE_FINANCIAL_EDIT_LOCKED)
+                }
+
                 val plan = ManualPaymentPlanner.planPayment(
                     currentServerPaid = existing.paidAmount,
                     currentServerRequired = existing.requiredAmount,
@@ -1785,6 +1929,18 @@ class FinanceRepositoryImpl(
                 val existing = if (snapshot.exists()) dataSource.mapDocumentToSubscription(snapshot) else null
                 if (existing == null) {
                     throw UserFacingException("لم يتم العثور على اشتراك هذا الشبل")
+                }
+
+                val resolvedActivityDate = if (existing.activityDate > 0L) {
+                    existing.activityDate
+                } else if (existing.activityId.isNotBlank()) {
+                    val actSnap = tx.get(firestore.collection("activities").document(existing.activityId))
+                    if (actSnap.exists()) actSnap.safeLong("startDate", 0L) else 0L
+                } else {
+                    0L
+                }
+                if (isFinancialEditLocked(resolvedActivityDate, now)) {
+                    throw UserFacingException(MESSAGE_FINANCIAL_EDIT_LOCKED)
                 }
 
                 val resolvedRequired = requiredByStatus?.get(existing.attendanceStatus.key) ?: newRequiredAmount
@@ -2243,6 +2399,29 @@ class FinanceRepositoryImpl(
                 .whereEqualTo("activityId", activityId)
                 .get()
                 .await()
+
+            val actSnap = try {
+                firestore.collection("activities")
+                    .document(activityId)
+                    .get()
+                    .await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val activityStartDate = if (actSnap != null && actSnap.exists()) {
+                actSnap.safeLong("startDate", 0L)
+            } else {
+                0L
+            }
+            val subActivityDate = subsSnapshot.documents
+                .mapNotNull { dataSource.mapDocumentToSubscription(it)?.activityDate?.takeIf { d -> d > 0L } }
+                .minOrNull() ?: 0L
+            val effectiveActivityDate = activityStartDate.takeIf { it > 0L } ?: subActivityDate
+            if (isFinancialEditLocked(effectiveActivityDate)) {
+                return Result.failure(UserFacingException(MESSAGE_FINANCIAL_EDIT_LOCKED))
+            }
 
 
 

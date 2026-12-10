@@ -3,6 +3,8 @@ package com.example.presentation.finance.subscriptions
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.finance.FinanceRepositoryImpl
+import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityRepository
 import com.example.domain.auth.AuthRepository
 import com.example.domain.common.ScoutSorter
@@ -14,12 +16,14 @@ import com.example.presentation.common.InFlightGuard
 import com.example.presentation.common.UserErrorMapper
 import com.example.presentation.common.launchGuarded
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -58,6 +62,14 @@ class SubscriptionDetailViewModel(
         ?.map { it?.isMainLeader == true }
         ?: flowOf(false)
 
+    private val activityFlow: Flow<Activity?> = runCatching {
+        val upstream: Flow<List<Activity>>? = activityRepository.observeActivities()
+        upstream?.map { list -> list.firstOrNull { it.id == activityId } }
+            ?.catch { emit(null) }
+    }.getOrNull() ?: flow {
+        emit(runCatching { activityRepository.getActivityById(activityId) }.getOrNull())
+    }
+
     val uiState: StateFlow<SubscriptionDetailUiState> = combine(
         repository.observeSubscriptionsForActivity(activityId),
         repository.observeSettings(),
@@ -73,7 +85,8 @@ class SubscriptionDetailViewModel(
         _overrideUnexcusedText,
         _isSavingOverride,
         isMainLeaderFlow,
-        _isDeletingCollections
+        _isDeletingCollections,
+        activityFlow
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val subs = (args[0] as List<FinanceSubscription>).sortedWith { a, b ->
@@ -93,8 +106,12 @@ class SubscriptionDetailViewModel(
         val isSavingOv = args[12] as Boolean
         val isMainLeader = args[13] as Boolean
         val isDeletingCols = args[14] as Boolean
+        val activity = args[15] as? Activity
 
         val first = subs.firstOrNull()
+        val resolvedTitle = activity?.title?.takeIf { it.isNotBlank() } ?: first?.activityTitle.orEmpty()
+        val resolvedActivityDate = activity?.startDate?.takeIf { it > 0L } ?: (first?.activityDate ?: 0L)
+        val isEditLocked = FinanceRepositoryImpl.isFinancialEditLocked(resolvedActivityDate)
         val totalRequired = subs.sumOf { it.requiredAmount }
         val totalPaid = subs.sumOf { it.paidAmount }
         val totalDebt = subs.sumOf { it.debtAmount }
@@ -109,8 +126,8 @@ class SubscriptionDetailViewModel(
 
         SubscriptionDetailUiState(
             activityId = activityId,
-            activityTitle = first?.activityTitle.orEmpty(),
-            activityDate = first?.activityDate ?: 0L,
+            activityTitle = resolvedTitle,
+            activityDate = resolvedActivityDate,
             subscriptions = subs,
             filteredSubscriptions = filtered,
             selectedFilter = filter,
@@ -138,7 +155,8 @@ class SubscriptionDetailViewModel(
             defaultUnexcused = settings.absentUnexcusedAmount,
             isSavingOverride = isSavingOv,
             isMainLeader = isMainLeader,
-            isDeletingCollections = isDeletingCols
+            isDeletingCollections = isDeletingCols,
+            isEditLocked = isEditLocked
         )
     }.catch { e ->
         if (e is CancellationException) throw e
@@ -164,6 +182,11 @@ class SubscriptionDetailViewModel(
     }
 
     fun savePayment(subscription: FinanceSubscription, newPaid: Int) {
+        val effectiveDate = uiState.value.activityDate.takeIf { it > 0L } ?: subscription.activityDate
+        if (uiState.value.isEditLocked || FinanceRepositoryImpl.isFinancialEditLocked(effectiveDate)) {
+            _errorMessage.value = FinanceRepositoryImpl.MESSAGE_FINANCIAL_EDIT_LOCKED
+            return
+        }
         viewModelScope.launchGuarded(guard, key = "payment_${subscription.scoutId}") {
             val docId = subscription.id.ifBlank { "${subscription.activityId}_${subscription.scoutId}" }
             _savingScoutId.value = subscription.scoutId
@@ -187,8 +210,17 @@ class SubscriptionDetailViewModel(
     // --- تخصيص مبالغ الاشتراكات لهذا النشاط ---
 
     fun onOpenOverrideDialog() {
+        if (uiState.value.isEditLocked) {
+            _errorMessage.value = FinanceRepositoryImpl.MESSAGE_FINANCIAL_EDIT_LOCKED
+            return
+        }
         viewModelScope.launchGuarded(guard, key = "open_override") {
             val activity = activityRepository.getActivityById(activityId)
+            val effectiveDate = (activity?.startDate?.takeIf { it > 0L }) ?: uiState.value.activityDate
+            if (FinanceRepositoryImpl.isFinancialEditLocked(effectiveDate)) {
+                _errorMessage.value = FinanceRepositoryImpl.MESSAGE_FINANCIAL_EDIT_LOCKED
+                return@launchGuarded
+            }
             val settings = repository.observeSettings().firstOrNull() ?: FinanceSettings()
 
             val override = activity?.subscriptionOverride
@@ -236,7 +268,17 @@ class SubscriptionDetailViewModel(
     }
 
     fun onSaveOverride() {
+        if (uiState.value.isEditLocked) {
+            _errorMessage.value = FinanceRepositoryImpl.MESSAGE_FINANCIAL_EDIT_LOCKED
+            return
+        }
         viewModelScope.launchGuarded(guard, key = "save_override") {
+            val activity = activityRepository.getActivityById(activityId)
+            val effectiveDate = (activity?.startDate?.takeIf { it > 0L }) ?: uiState.value.activityDate
+            if (FinanceRepositoryImpl.isFinancialEditLocked(effectiveDate)) {
+                _errorMessage.value = FinanceRepositoryImpl.MESSAGE_FINANCIAL_EDIT_LOCKED
+                return@launchGuarded
+            }
             _isSavingOverride.value = true
 
             val isCustom = _isCustomOverride.value
@@ -303,6 +345,10 @@ class SubscriptionDetailViewModel(
     }
 
     fun deleteAllCollectionsForActivity(onDeleted: () -> Unit) {
+        if (uiState.value.isEditLocked) {
+            _errorMessage.value = FinanceRepositoryImpl.MESSAGE_FINANCIAL_EDIT_LOCKED
+            return
+        }
         viewModelScope.launchGuarded(guard, key = "delete_collections") {
             val isMain = if (authRepository != null) {
                 uiState.value.isMainLeader || authRepository.getCurrentLeader()?.isMainLeader == true
@@ -311,6 +357,12 @@ class SubscriptionDetailViewModel(
             }
             if (!isMain) {
                 _errorMessage.value = "حذف تحصيلات النشاط متاح للقائد الرئيسي فقط"
+                return@launchGuarded
+            }
+            val activity = activityRepository.getActivityById(activityId)
+            val effectiveDate = (activity?.startDate?.takeIf { it > 0L }) ?: uiState.value.activityDate
+            if (FinanceRepositoryImpl.isFinancialEditLocked(effectiveDate)) {
+                _errorMessage.value = FinanceRepositoryImpl.MESSAGE_FINANCIAL_EDIT_LOCKED
                 return@launchGuarded
             }
             _isDeletingCollections.value = true

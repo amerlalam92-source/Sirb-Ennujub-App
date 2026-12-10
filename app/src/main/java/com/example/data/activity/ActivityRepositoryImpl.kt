@@ -349,7 +349,26 @@ class ActivityRepositoryImpl(
                 .await()
 
             for (doc in txByRelatedActivityId.documents) {
-                val txState = firestore.runTransaction { tx ->
+                if (doc.getBoolean("isRolledBack") == true) continue
+                val txType = FinanceTransactionType.fromKey(doc.getString("type"))
+                val scoutId = doc.getString("scoutId")?.takeIf { it.isNotBlank() }
+                val amount = (doc.get("amount") as? Number)?.toInt()
+                    ?: doc.getLong("amount")?.toInt()
+                    ?: 0
+                if (txType == FinanceTransactionType.DEBT_PAYMENT && scoutId != null && amount > 0) {
+                    val breakdown = parseAllocationBreakdown(doc.get("allocationBreakdown"))
+                    if (breakdown.isEmpty()) {
+                        return Result.failure(
+                            UserFacingException(
+                                "لا يمكن حذف هذا النشاط لاحتوائه على دفعات قديمة. يرجى تصحيح الأرصدة يدوياً أولاً لحماية البيانات."
+                            )
+                        )
+                    }
+                }
+            }
+
+            for (doc in txByRelatedActivityId.documents) {
+                val pendingRollback = firestore.runTransaction { tx ->
                     val freshSnap = tx.get(doc.reference)
                     if (!freshSnap.exists() || freshSnap.getBoolean("isRolledBack") == true) {
                         return@runTransaction null
@@ -385,28 +404,36 @@ class ActivityRepositoryImpl(
                         return@runTransaction null
                     }
 
-                    Triple(freshType, freshScoutId, freshAmount)
+                    if (freshType == FinanceTransactionType.DEBT_PAYMENT && freshScoutId != null && freshAmount > 0) {
+                        val freshBreakdown = parseAllocationBreakdown(freshSnap.get("allocationBreakdown"))
+                        if (freshBreakdown.isEmpty()) {
+                            throw UserFacingException(
+                                "لا يمكن حذف هذا النشاط لاحتوائه على دفعات قديمة. يرجى تصحيح الأرصدة يدوياً أولاً لحماية البيانات."
+                            )
+                        }
+                        freshScoutId to freshBreakdown
+                    } else {
+                        null
+                    }
                 }.await() ?: continue
 
-                val (txType, scoutId, amount) = txState
-                if (txType == FinanceTransactionType.DEBT_PAYMENT && scoutId != null && amount > 0) {
-                    val rollbackResult = financeRepository.rollbackScoutDebts(
-                        scoutId = scoutId,
-                        amountToRollback = amount,
-                        excludeActivityId = id
+                val (scoutId, breakdown) = pendingRollback
+                val rollbackResult = financeRepository.rollbackExactScoutDebts(
+                    scoutId = scoutId,
+                    allocationBreakdown = breakdown,
+                    excludeActivityId = id
+                )
+                if (rollbackResult.isFailure) {
+                    return Result.failure(
+                        Exception("فشل التراجع عن العمليات المالية. لم يتم حذف النشاط لحماية البيانات.")
                     )
-                    if (rollbackResult.isFailure) {
-                        return Result.failure(
-                            Exception("فشل التراجع عن العمليات المالية. لم يتم حذف النشاط لحماية البيانات.")
-                        )
-                    }
-                    firestore.runTransaction { tx ->
-                        val freshSnap = tx.get(doc.reference)
-                        if (freshSnap.exists() && freshSnap.getBoolean("isRolledBack") != true) {
-                            tx.update(doc.reference, "isRolledBack", true)
-                        }
-                    }.await()
                 }
+                firestore.runTransaction { tx ->
+                    val freshSnap = tx.get(doc.reference)
+                    if (freshSnap.exists() && freshSnap.getBoolean("isRolledBack") != true) {
+                        tx.update(doc.reference, "isRolledBack", true)
+                    }
+                }.await()
             }
 
             // 2) Delete financial records first (subscriptions, then transactions) so interruptions never leave
@@ -465,6 +492,8 @@ class ActivityRepositoryImpl(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: UserFacingException) {
+            return Result.failure(e)
         } catch (e: Exception) {
             return Result.failure(
                 Exception("فشل التراجع عن العمليات المالية. لم يتم حذف النشاط لحماية البيانات.", e)
@@ -493,6 +522,19 @@ class ActivityRepositoryImpl(
         )
 
         return Result.success(Unit)
+    }
+
+    private fun parseAllocationBreakdown(raw: Any?): Map<String, Int> {
+        val rawMap = raw as? Map<*, *> ?: return emptyMap()
+        val parsed = linkedMapOf<String, Int>()
+        for ((k, v) in rawMap) {
+            val key = (k as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val amount = (v as? Number)?.toInt() ?: (v as? String)?.trim()?.toIntOrNull() ?: continue
+            if (amount > 0) {
+                parsed[key] = (parsed[key] ?: 0) + amount
+            }
+        }
+        return parsed
     }
 
     override suspend fun updateSubscriptionOverride(activityId: String, override: Map<String, Int>?): Result<Unit> {

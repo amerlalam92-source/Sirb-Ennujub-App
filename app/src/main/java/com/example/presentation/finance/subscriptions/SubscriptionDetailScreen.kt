@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Tune
 import com.example.presentation.common.AppAlertDialog
 import androidx.compose.material3.Button
@@ -133,6 +134,7 @@ fun SubscriptionDetailScreen(
                 actions = {
                     IconButton(
                         onClick = { viewModel.onOpenOverrideDialog() },
+                        enabled = !uiState.isEditLocked,
                         modifier = Modifier.testTag("subscription_detail_override_button")
                     ) {
                         Icon(
@@ -143,13 +145,17 @@ fun SubscriptionDetailScreen(
                     if (uiState.isMainLeader) {
                         IconButton(
                             onClick = { showDeleteConfirmationDialog = true },
-                            enabled = !uiState.isDeletingCollections,
+                            enabled = !uiState.isDeletingCollections && !uiState.isEditLocked,
                             modifier = Modifier.testTag("subscription_detail_delete_all_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = stringResource(id = R.string.action_delete_all_collections),
-                                tint = MaterialTheme.colorScheme.error
+                                tint = if (uiState.isEditLocked) {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
                             )
                         }
                     }
@@ -199,6 +205,37 @@ fun SubscriptionDetailScreen(
                         value = "${uiState.totalDebt} دج",
                         valueColor = if (uiState.totalDebt > 0) MaterialTheme.colorScheme.error else collectedColor
                     )
+                }
+            }
+
+            if (uiState.isEditLocked) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("subscription_detail_lock_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(id = R.string.subscription_detail_edit_locked_banner),
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
                 }
             }
 
@@ -406,7 +443,8 @@ fun SubscriptionDetailScreen(
                             onSavePayment = { newPaid ->
                                 viewModel.savePayment(sub, newPaid)
                             },
-                            isSaving = isThisSaving
+                            isSaving = isThisSaving,
+                            isEditLocked = uiState.isEditLocked
                         )
                     }
                 }
@@ -485,6 +523,7 @@ private fun SubscriptionScoutItem(
     subscription: FinanceSubscription,
     onSavePayment: (newPaidAmount: Int) -> Unit,
     isSaving: Boolean,
+    isEditLocked: Boolean,
     modifier: Modifier = Modifier
 ) {
     val terms = LocalAppTerms.current
@@ -631,6 +670,7 @@ private fun SubscriptionScoutItem(
                             textValue = input
                         }
                     },
+                    enabled = !isEditLocked && !isSaving,
                     modifier = Modifier
                         .align(Alignment.CenterVertically)
                         .widthIn(min = 104.dp, max = 140.dp)
@@ -644,7 +684,7 @@ private fun SubscriptionScoutItem(
                     onClick = {
                         onSavePayment(parsedPaid)
                     },
-                    enabled = hasChanged && !isSaving,
+                    enabled = !isEditLocked && hasChanged && !isSaving,
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(),
                     modifier = Modifier
@@ -672,7 +712,7 @@ private fun SubscriptionScoutItem(
                             textValue = subscription.requiredAmount.toString()
                             onSavePayment(subscription.requiredAmount)
                         },
-                        enabled = !isSaving,
+                        enabled = !isEditLocked && !isSaving,
                         modifier = Modifier
                             .align(Alignment.CenterVertically)
                             .testTag("subscription_pay_full_${subscription.scoutId}")
@@ -688,7 +728,7 @@ private fun SubscriptionScoutItem(
                             textValue = subscription.requiredAmount.toString()
                             onSavePayment(subscription.requiredAmount)
                         },
-                        enabled = !isSaving,
+                        enabled = !isEditLocked && !isSaving,
                         modifier = Modifier
                             .align(Alignment.CenterVertically)
                             .testTag("subscription_pay_debt_${subscription.scoutId}")

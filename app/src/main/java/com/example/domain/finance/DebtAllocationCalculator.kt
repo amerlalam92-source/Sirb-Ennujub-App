@@ -114,4 +114,73 @@ object DebtAllocationCalculator {
             unallocatedAmount = remaining
         )
     }
+
+    fun computeActivityBreakdown(
+        originalSubscriptions: List<FinanceSubscription>,
+        allocation: DebtAllocationResult
+    ): Map<String, Int> {
+        if (allocation.updatedSubscriptions.isEmpty()) return emptyMap()
+        val originalsById = originalSubscriptions.associateBy { sub ->
+            if (sub.id.isNotBlank()) sub.id else "${sub.activityId}_${sub.scoutId}"
+        }
+        val breakdown = linkedMapOf<String, Int>()
+        for (updated in allocation.updatedSubscriptions) {
+            val docId = if (updated.id.isNotBlank()) updated.id else "${updated.activityId}_${updated.scoutId}"
+            val oldPaid = originalsById[docId]?.paidAmount ?: 0
+            val applied = updated.paidAmount - oldPaid
+            if (applied > 0 && updated.activityId.isNotBlank()) {
+                breakdown[updated.activityId] = (breakdown[updated.activityId] ?: 0) + applied
+            }
+        }
+        return breakdown
+    }
+
+    fun allocateExactRollback(
+        subscriptions: List<FinanceSubscription>,
+        allocationBreakdown: Map<String, Int>,
+        excludeActivityId: String? = null,
+        now: Long = System.currentTimeMillis()
+    ): DebtAllocationResult {
+        if (allocationBreakdown.isEmpty() || subscriptions.isEmpty()) {
+            return DebtAllocationResult(
+                updatedSubscriptions = emptyList(),
+                totalApplied = 0,
+                unallocatedAmount = 0
+            )
+        }
+
+        val subsByActivityId = subscriptions.associateBy { it.activityId }
+        val updated = mutableListOf<FinanceSubscription>()
+        var totalApplied = 0
+        var unallocated = 0
+
+        for ((targetActivityId, targetAmount) in allocationBreakdown) {
+            if (targetActivityId.isBlank() || targetAmount <= 0 || targetActivityId == excludeActivityId) continue
+            val sub = subsByActivityId[targetActivityId]
+            if (sub == null || sub.paidAmount <= 0) {
+                unallocated += targetAmount
+                continue
+            }
+            val toRollback = minOf(sub.paidAmount, targetAmount)
+            val newPaid = (sub.paidAmount - toRollback).coerceAtLeast(0)
+            val newDebt = (sub.requiredAmount - newPaid).coerceAtLeast(0)
+
+            updated.add(
+                sub.copy(
+                    paidAmount = newPaid,
+                    debtAmount = newDebt,
+                    recordedAt = if (sub.recordedAt > 0L) sub.recordedAt else now,
+                    updatedAt = now
+                )
+            )
+            totalApplied += toRollback
+            unallocated += (targetAmount - toRollback)
+        }
+
+        return DebtAllocationResult(
+            updatedSubscriptions = updated,
+            totalApplied = totalApplied,
+            unallocatedAmount = unallocated
+        )
+    }
 }

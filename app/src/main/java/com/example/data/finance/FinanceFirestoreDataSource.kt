@@ -57,7 +57,8 @@ class FinanceFirestoreDataSource(
             "createdBy",
             "createdByName",
             "isRolledBack",
-            "updatedAt"
+            "updatedAt",
+            "allocationBreakdown"
         )
 
         val REQUIRED_NEW_TX_KEYS: Set<String> = setOf(
@@ -514,7 +515,8 @@ class FinanceFirestoreDataSource(
                 createdAt = doc.safeLong("createdAt", now),
                 createdBy = doc.safeString("createdBy"),
                 createdByName = doc.safeString("createdByName"),
-                isRolledBack = doc.safeBoolean("isRolledBack", false)
+                isRolledBack = doc.safeBoolean("isRolledBack", false),
+                allocationBreakdown = parseAllocationBreakdown(doc.get("allocationBreakdown"))
             )
         } catch (e: Exception) {
             Log.w("FinanceFirestoreDS", "Failed to map transaction ${doc.id}", e)
@@ -546,7 +548,24 @@ class FinanceFirestoreDataSource(
             },
             "source" to tx.source?.trim()
         )
+        val sanitizedBreakdown = tx.allocationBreakdown.filter { (k, v) -> k.isNotBlank() && v > 0 }
+        if (sanitizedBreakdown.isNotEmpty()) {
+            map["allocationBreakdown"] = sanitizedBreakdown
+        }
         return map.filterKeys { it in VALID_NEW_TX_KEYS }
+    }
+
+    internal fun parseAllocationBreakdown(raw: Any?): Map<String, Int> {
+        val rawMap = raw as? Map<*, *> ?: return emptyMap()
+        val parsed = linkedMapOf<String, Int>()
+        for ((k, v) in rawMap) {
+            val key = (k as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val amount = (v as? Number)?.toInt() ?: (v as? String)?.trim()?.toIntOrNull() ?: continue
+            if (amount > 0) {
+                parsed[key] = (parsed[key] ?: 0) + amount
+            }
+        }
+        return parsed
     }
 
     internal fun mapDocumentToSubscription(doc: DocumentSnapshot): FinanceSubscription? {

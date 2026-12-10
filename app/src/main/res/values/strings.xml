@@ -727,6 +727,7 @@
     <string name="subscription_detail_empty_debtors">كل الأشبال سدّدوا ديونهم 🎉</string>
     <string name="subscription_detail_empty_paid">لم يسدد أحد بعد</string>
     <string name="subscription_detail_chip_settled">مسدَّد</string>
+    <string name="subscription_detail_edit_locked_banner">لا يمكن تعديل التحصيلات المالية لنشاط مضى عليه أكثر من أسبوع.</string>
 
     <string name="scout_debt_card_title">الديون المالية</string>
     <string name="scout_debt_none">لا توجد اشتراكات مسجّلة</string>

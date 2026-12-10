@@ -67,6 +67,11 @@ interface FinanceRepository {
         onAsyncFailure: ((Throwable) -> Unit)? = null,
         onServerResult: ((Result<Unit>) -> Unit)? = null
     ): Result<Unit>
+    suspend fun rollbackExactScoutDebts(
+        scoutId: String,
+        allocationBreakdown: Map<String, Int>,
+        excludeActivityId: String? = null
+    ): Result<Unit> = Result.success(Unit)
     suspend fun reversePaymentTransactionAtomically(
         transaction: FinanceTransaction,
         excludeActivityId: String? = null,

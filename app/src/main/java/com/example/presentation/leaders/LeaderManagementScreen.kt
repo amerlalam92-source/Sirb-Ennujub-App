@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -31,7 +30,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -181,9 +179,7 @@ fun LeaderManagementScreen(
                     )
                     1 -> ApprovedLeadersList(
                         leaders = uiState.approvedLeaders,
-                        mainLeadersCount = uiState.mainLeadersCount,
                         onDelete = { viewModel.requestDeleteLeader(it) },
-                        onToggleMainLeader = { viewModel.onToggleMainLeaderClicked(it) },
                         isActionInProgress = uiState.isActionInProgress,
                         modifier = Modifier
                             .fillMaxSize()
@@ -238,72 +234,6 @@ fun LeaderManagementScreen(
                         modifier = Modifier.testTag("cancel_delete_leader_button")
                     ) {
                         Text(stringResource(id = R.string.cancel_action))
-                    }
-                },
-                properties = DialogProperties(
-                    dismissOnBackPress = !uiState.isActionInProgress,
-                    dismissOnClickOutside = !uiState.isActionInProgress
-                )
-            )
-        }
-
-        // حوار تأكيد تعيين أو إلغاء القائد الرئيسي
-        val leaderToToggle = viewModel.leaderToToggle
-        if (leaderToToggle != null) {
-            val isMakingMain = viewModel.isActionMakingMainLeader
-            AppAlertDialog(
-                onDismissRequest = { if (!uiState.isActionInProgress) viewModel.dismissToggleMainLeaderDialog() },
-                title = {
-                    Text(
-                        text = if (isMakingMain) {
-                            stringResource(id = R.string.confirm_make_main_leader_title)
-                        } else {
-                            stringResource(id = R.string.confirm_revoke_main_leader_title)
-                        },
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (isMakingMain) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    )
-                },
-                text = {
-                    Text(
-                        text = if (isMakingMain) {
-                            "هل أنت متأكد من تعيين القائد '${leaderToToggle.fullName}' كقائد رئيسي لـ${terms.groupNameDefinite}؟"
-                        } else {
-                            stringResource(id = R.string.confirm_revoke_main_leader_body_format, leaderToToggle.fullName)
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = { viewModel.confirmToggleMainLeader() },
-                        enabled = !uiState.isActionInProgress,
-                        colors = if (isMakingMain) {
-                            ButtonDefaults.buttonColors()
-                        } else {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        modifier = Modifier.testTag("confirm_toggle_main_leader_button")
-                    ) {
-                        if (uiState.isActionInProgress) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(stringResource(id = R.string.action_confirm))
-                        }
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = { viewModel.dismissToggleMainLeaderDialog() },
-                        enabled = !uiState.isActionInProgress,
-                        modifier = Modifier.testTag("cancel_toggle_main_leader_button")
-                    ) {
-                        Text(stringResource(id = R.string.action_cancel))
                     }
                 },
                 properties = DialogProperties(
@@ -455,9 +385,7 @@ private fun PendingLeaderCard(
 @Composable
 private fun ApprovedLeadersList(
     leaders: List<Leader>,
-    mainLeadersCount: Int,
     onDelete: (Leader) -> Unit,
-    onToggleMainLeader: (Leader) -> Unit,
     isActionInProgress: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -479,12 +407,9 @@ private fun ApprovedLeadersList(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(leaders, key = { it.uid }) { leader ->
-                val isOnlyMainLeader = leader.isMainLeader && mainLeadersCount <= 1
                 ApprovedLeaderCard(
                     leader = leader,
-                    isOnlyMainLeader = isOnlyMainLeader,
                     onDelete = { onDelete(leader) },
-                    onToggleMainLeader = { onToggleMainLeader(leader) },
                     isActionInProgress = isActionInProgress
                 )
             }
@@ -495,9 +420,7 @@ private fun ApprovedLeadersList(
 @Composable
 private fun ApprovedLeaderCard(
     leader: Leader,
-    isOnlyMainLeader: Boolean,
     onDelete: () -> Unit,
-    onToggleMainLeader: () -> Unit,
     isActionInProgress: Boolean
 ) {
     Card(
@@ -575,30 +498,9 @@ private fun ApprovedLeaderCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(
-                    onClick = onToggleMainLeader,
-                    enabled = !isActionInProgress && !isOnlyMainLeader,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("toggle_main_leader_${leader.uid}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Security,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (leader.isMainLeader) stringResource(id = R.string.action_remove_main_leader)
-                        else stringResource(id = R.string.action_make_main_leader),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-
                 OutlinedButton(
                     onClick = onDelete,
                     enabled = !isActionInProgress,
