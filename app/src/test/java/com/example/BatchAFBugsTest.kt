@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -710,7 +711,9 @@ class BatchAFBugsTest {
                 authRepository = authRepo
             )
 
-            val collectJob = launch { vm.uiState.collect {} }
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.uiState.collect {}
+            }
             advanceUntilIdle()
 
             assertTrue(vm.uiState.value.isEditLocked)

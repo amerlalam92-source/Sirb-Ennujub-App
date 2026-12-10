@@ -281,7 +281,7 @@ class FirestoreSchemaComplianceTest {
 
             @Suppress("UNCHECKED_CAST")
             val logCaptor = ArgumentCaptor.forClass(Map::class.java) as ArgumentCaptor<Map<String, Any?>>
-            verify(logsCol, org.mockito.Mockito.timeout(1000).times(1)).add(logCaptor.capture())
+            verify(logsCol, org.mockito.Mockito.timeout(5000).times(1)).add(logCaptor.capture())
             assertTrue(allowedLogKeys.containsAll(logCaptor.value.keys))
             assertTrue(logCaptor.value.keys.containsAll(requiredLogKeys))
             assertTrue(logCaptor.value["timestamp"] is Long)

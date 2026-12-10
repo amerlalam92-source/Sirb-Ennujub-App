@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -62,7 +63,9 @@ class LeaderManagementTransferTest {
 
             val vm = LeaderManagementViewModel(authRepo)
             val events = mutableListOf<LeaderManagementEvent>()
-            val eventJob = launch { vm.events.collect { events.add(it) } }
+            val eventJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.events.collect { events.add(it) }
+            }
             advanceUntilIdle()
 
             assertTrue(vm.uiState.value.isCurrentUserMainLeader)
@@ -109,7 +112,9 @@ class LeaderManagementTransferTest {
 
             val vm = LeaderManagementViewModel(authRepo)
             val events = mutableListOf<LeaderManagementEvent>()
-            val eventJob = launch { vm.events.collect { events.add(it) } }
+            val eventJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.events.collect { events.add(it) }
+            }
             advanceUntilIdle()
 
             assertFalse(vm.uiState.value.isCurrentUserMainLeader)
