@@ -22,7 +22,9 @@ data class LeaderManagementUiState(
     val approvedLeaders: List<Leader> = emptyList(),
     val selectedTab: Int = 0, // 0 = Pending, 1 = Approved
     val isLoading: Boolean = true,
+    val isCurrentUserMainLeader: Boolean = false,
     val leaderPendingDelete: Leader? = null,
+    val leaderPendingTransfer: Leader? = null,
     val isActionInProgress: Boolean = false
 ) {
     val mainLeadersCount: Int
@@ -31,6 +33,7 @@ data class LeaderManagementUiState(
 
 sealed interface LeaderManagementEvent {
     data class ShowMessage(val message: String) : LeaderManagementEvent
+    data class LeadershipTransferred(val message: String) : LeaderManagementEvent
 }
 
 class LeaderManagementViewModel(
@@ -47,6 +50,7 @@ class LeaderManagementViewModel(
 
     init {
         observeLeaders()
+        observeCurrentLeader()
     }
 
     private fun observeLeaders() {
@@ -60,6 +64,16 @@ class LeaderManagementViewModel(
                         approvedLeaders = approved,
                         isLoading = false
                     )
+                }
+            }
+        }
+    }
+
+    private fun observeCurrentLeader() {
+        viewModelScope.launch {
+            authRepository.observeCurrentLeader().collect { currentLeader ->
+                _uiState.update {
+                    it.copy(isCurrentUserMainLeader = currentLeader?.isMainLeader == true)
                 }
             }
         }
@@ -132,6 +146,42 @@ class LeaderManagementViewModel(
                     _events.emit(
                         LeaderManagementEvent.ShowMessage(
                             UserErrorMapper.toArabic(result.exceptionOrNull(), "فشل حذف القائد")
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isActionInProgress = false) }
+            }
+        }
+    }
+
+    fun requestTransferLeadership(leader: Leader) {
+        if (_uiState.value.isActionInProgress) return
+        _uiState.update { it.copy(leaderPendingTransfer = leader) }
+    }
+
+    fun dismissTransferDialog() {
+        if (_uiState.value.isActionInProgress) return
+        _uiState.update { it.copy(leaderPendingTransfer = null) }
+    }
+
+    fun transferLeadership(newLeaderId: String) {
+        if (newLeaderId.isBlank()) return
+        viewModelScope.launchGuarded(guard, key = "transferLeadership:$newLeaderId") {
+            _uiState.update { it.copy(isActionInProgress = true) }
+            try {
+                val result = authRepository.updateMainLeader(newLeaderId)
+                _uiState.update { it.copy(leaderPendingTransfer = null) }
+                if (result.isSuccess) {
+                    _events.emit(
+                        LeaderManagementEvent.LeadershipTransferred(
+                            "تم نقل الرئاسة بنجاح. لقد أصبحت الآن قائداً عادياً."
+                        )
+                    )
+                } else {
+                    _events.emit(
+                        LeaderManagementEvent.ShowMessage(
+                            UserErrorMapper.toArabic(result.exceptionOrNull(), "فشل نقل الرئاسة")
                         )
                     )
                 }

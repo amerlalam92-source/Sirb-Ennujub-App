@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -30,6 +31,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +47,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,17 +73,22 @@ import com.example.presentation.common.LocalAppTerms
 fun LeaderManagementScreen(
     viewModel: LeaderManagementViewModel,
     onNavigateBack: () -> Unit,
+    onLeadershipTransferred: () -> Unit = onNavigateBack,
     modifier: Modifier = Modifier
 ) {
     val terms = LocalAppTerms.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var transferSuccessMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is LeaderManagementEvent.ShowMessage -> {
                     snackbarHostState.showSnackbar(event.message)
+                }
+                is LeaderManagementEvent.LeadershipTransferred -> {
+                    transferSuccessMessage = event.message
                 }
             }
         }
@@ -179,6 +188,8 @@ fun LeaderManagementScreen(
                     )
                     1 -> ApprovedLeadersList(
                         leaders = uiState.approvedLeaders,
+                        isCurrentUserMainLeader = uiState.isCurrentUserMainLeader,
+                        onTransferLeadership = { viewModel.requestTransferLeadership(it) },
                         onDelete = { viewModel.requestDeleteLeader(it) },
                         isActionInProgress = uiState.isActionInProgress,
                         modifier = Modifier
@@ -239,6 +250,99 @@ fun LeaderManagementScreen(
                 properties = DialogProperties(
                     dismissOnBackPress = !uiState.isActionInProgress,
                     dismissOnClickOutside = !uiState.isActionInProgress
+                )
+            )
+        }
+
+        // حوار تأكيد نقل الرئاسة
+        val pendingTransfer = uiState.leaderPendingTransfer
+        if (pendingTransfer != null) {
+            val leaderDisplayName = pendingTransfer.fullName.ifBlank {
+                stringResource(id = R.string.scout_leader_default_title)
+            }
+            AppAlertDialog(
+                onDismissRequest = { if (!uiState.isActionInProgress) viewModel.dismissTransferDialog() },
+                title = {
+                    Text(
+                        text = stringResource(id = R.string.transfer_leadership_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(
+                            id = R.string.confirm_transfer_leadership_body_format,
+                            leaderDisplayName
+                        ),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { viewModel.transferLeadership(pendingTransfer.uid) },
+                        enabled = !uiState.isActionInProgress,
+                        modifier = Modifier.testTag("confirm_transfer_leadership_button")
+                    ) {
+                        if (uiState.isActionInProgress) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Text(stringResource(id = R.string.transfer_leadership_title))
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { viewModel.dismissTransferDialog() },
+                        enabled = !uiState.isActionInProgress,
+                        modifier = Modifier.testTag("cancel_transfer_leadership_button")
+                    ) {
+                        Text(stringResource(id = R.string.cancel_action))
+                    }
+                },
+                properties = DialogProperties(
+                    dismissOnBackPress = !uiState.isActionInProgress,
+                    dismissOnClickOutside = !uiState.isActionInProgress
+                )
+            )
+        }
+
+        // حوار نجاح نقل الرئاسة وإعادة التوجيه للشاشة الرئيسية
+        val successMsg = transferSuccessMessage
+        if (successMsg != null) {
+            AppAlertDialog(
+                onDismissRequest = {},
+                title = {
+                    Text(
+                        text = stringResource(id = R.string.transfer_leadership_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                },
+                text = {
+                    Text(
+                        text = successMsg,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            transferSuccessMessage = null
+                            onLeadershipTransferred()
+                        },
+                        modifier = Modifier.testTag("transfer_leadership_success_ok_button")
+                    ) {
+                        Text(stringResource(id = R.string.action_ok))
+                    }
+                },
+                properties = DialogProperties(
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false
                 )
             )
         }
@@ -385,6 +489,8 @@ private fun PendingLeaderCard(
 @Composable
 private fun ApprovedLeadersList(
     leaders: List<Leader>,
+    isCurrentUserMainLeader: Boolean,
+    onTransferLeadership: (Leader) -> Unit,
     onDelete: (Leader) -> Unit,
     isActionInProgress: Boolean,
     modifier: Modifier = Modifier
@@ -409,6 +515,8 @@ private fun ApprovedLeadersList(
             items(leaders, key = { it.uid }) { leader ->
                 ApprovedLeaderCard(
                     leader = leader,
+                    isCurrentUserMainLeader = isCurrentUserMainLeader,
+                    onTransferLeadership = { onTransferLeadership(leader) },
                     onDelete = { onDelete(leader) },
                     isActionInProgress = isActionInProgress
                 )
@@ -420,6 +528,8 @@ private fun ApprovedLeadersList(
 @Composable
 private fun ApprovedLeaderCard(
     leader: Leader,
+    isCurrentUserMainLeader: Boolean,
+    onTransferLeadership: () -> Unit,
     onDelete: () -> Unit,
     isActionInProgress: Boolean
 ) {
@@ -498,9 +608,30 @@ private fun ApprovedLeaderCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (isCurrentUserMainLeader && !leader.isMainLeader) {
+                    FilledTonalButton(
+                        onClick = onTransferLeadership,
+                        enabled = !isActionInProgress,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("transfer_leadership_button_${leader.uid}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = stringResource(id = R.string.transfer_leadership_title),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(id = R.string.transfer_leadership_title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 OutlinedButton(
                     onClick = onDelete,
                     enabled = !isActionInProgress,
@@ -516,7 +647,11 @@ private fun ApprovedLeaderCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(id = R.string.leader_delete))
+                    Text(
+                        text = stringResource(id = R.string.leader_delete),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

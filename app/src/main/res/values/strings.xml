@@ -1086,6 +1086,7 @@
     <string name="confirm_make_main_leader_body_format">هل أنت متأكد من تعيين القائد \'%1$s\' كقائد رئيسي للسرب؟</string>
     <string name="confirm_revoke_main_leader_title">إلغاء الرئاسة</string>
     <string name="confirm_revoke_main_leader_body_format">هل أنت متأكد من إلغاء صفة الرئاسة عن القائد \'%1$s\'؟</string>
+    <string name="confirm_transfer_leadership_body_format">هل أنت متأكد من نقل الرئاسة إلى %1$s؟ ستصبح أنت قائداً عادياً.</string>
     <!-- تخصيص شعار التطبيق (Dynamic In-App Logo) -->
     <string name="settings_logo_section">شعار التطبيق</string>
     <string name="action_change_logo">تغيير الشعار</string>

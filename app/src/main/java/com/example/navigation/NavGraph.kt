@@ -1608,6 +1608,11 @@ fun ScoutNavGraph(
                 viewModel = leaderManagementViewModel,
                 onNavigateBack = {
                     navController.popBackStack()
+                },
+                onLeadershipTransferred = {
+                    navController.navigate(Routes.HOME) {
+                        popUpTo(Routes.HOME) { inclusive = true }
+                    }
                 }
             )
         }
