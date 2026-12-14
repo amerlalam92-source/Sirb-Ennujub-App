@@ -2115,11 +2115,10 @@ class FinanceRepositoryImpl(
                 val fullName = subsForScout.firstOrNull()?.scoutFullName ?: ""
                 val totalReq = subsForScout.sumOf { it.requiredAmount }
                 val totalPaid = subsForScout.sumOf { it.paidAmount }
-                val totalDebt = subsForScout.sumOf { it.debtAmount }
                 val unpaidCount = subsForScout.count { it.debtAmount > 0 }
                 val scout = scoutsMap[scoutId]
-                val creditBalance = scout?.creditBalance ?: 0
-                val netDebt = (totalDebt - creditBalance).coerceAtLeast(0)
+                val creditBalance = (scout?.creditBalance ?: 0).coerceAtLeast(0)
+                val netDebt = (totalReq - totalPaid - creditBalance).coerceAtLeast(0)
                 if (netDebt <= 0) {
                     null
                 } else {
@@ -2129,7 +2128,8 @@ class FinanceRepositoryImpl(
                         totalRequired = totalReq,
                         totalPaid = totalPaid,
                         totalDebt = netDebt,
-                        unpaidActivitiesCount = unpaidCount
+                        unpaidActivitiesCount = unpaidCount,
+                        creditBalance = creditBalance
                     )
                 }
             }.filter { it.totalDebt > 0 }.sortedWith { a, b ->

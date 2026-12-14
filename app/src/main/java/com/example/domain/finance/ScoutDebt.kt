@@ -9,5 +9,6 @@ data class ScoutDebt(
     val totalRequired: Int,
     val totalPaid: Int,
     val totalDebt: Int,
-    val unpaidActivitiesCount: Int
+    val unpaidActivitiesCount: Int,
+    val creditBalance: Int = 0
 )

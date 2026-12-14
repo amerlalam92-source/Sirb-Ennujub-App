@@ -1015,6 +1015,7 @@ object PdfExporter {
         val totalDebtSum = filteredDebts.sumOf { it.totalDebt }
         val totalRequiredSum = filteredDebts.sumOf { it.totalRequired }
         val totalPaidSum = filteredDebts.sumOf { it.totalPaid }
+        val totalCreditBalanceSum = filteredDebts.sumOf { it.creditBalance }
 
         val rowsPerPage = 22
         val totalItems = filteredDebts.size
@@ -1046,6 +1047,7 @@ object PdfExporter {
                 totalScoutsCount = filteredDebts.size,
                 totalRequired = totalRequiredSum,
                 totalPaid = totalPaidSum,
+                totalCreditBalance = totalCreditBalanceSum,
                 totalDebt = totalDebtSum,
                 cairoTypeface = cairoTypeface,
                 boldCairo = boldCairo,
@@ -1602,6 +1604,7 @@ object PdfExporter {
         totalScoutsCount: Int,
         totalRequired: Int,
         totalPaid: Int,
+        totalCreditBalance: Int,
         totalDebt: Int,
         cairoTypeface: Typeface,
         boldCairo: Typeface,
@@ -1650,6 +1653,7 @@ object PdfExporter {
             currentY += 18f
 
             // Summary Box
+            val summaryBoxHeight = if (totalCreditBalance > 0) 66f else 50f
             val summaryBoxPaint = Paint().apply {
                 color = Color.rgb(255, 248, 248)
                 style = Paint.Style.FILL
@@ -1659,8 +1663,8 @@ object PdfExporter {
                 style = Paint.Style.STROKE
                 strokeWidth = 1f
             }
-            canvas.drawRoundRect(40f, currentY, 555f, currentY + 50f, 8f, 8f, summaryBoxPaint)
-            canvas.drawRoundRect(40f, currentY, 555f, currentY + 50f, 8f, 8f, summaryBorderPaint)
+            canvas.drawRoundRect(40f, currentY, 555f, currentY + summaryBoxHeight, 8f, 8f, summaryBoxPaint)
+            canvas.drawRoundRect(40f, currentY, 555f, currentY + summaryBoxHeight, 8f, 8f, summaryBorderPaint)
 
             val summaryTextPaint = Paint().apply {
                 color = Color.rgb(60, 60, 60)
@@ -1676,16 +1680,28 @@ object PdfExporter {
                 textAlign = Paint.Align.LEFT
             }
 
-            canvas.drawText("عدد ${terms.scoutPluralDefinite} المدينين: $totalScoutsCount ${terms.scoutSingular}", 540f, currentY + 22f, summaryTextPaint)
-            canvas.drawText("إجمالي المطلوب: $totalRequired دج | المدفوع: $totalPaid دج", 540f, currentY + 40f, summaryTextPaint)
+            if (totalCreditBalance > 0) {
+                canvas.drawText("عدد ${terms.scoutPluralDefinite} المدينين: $totalScoutsCount ${terms.scoutSingular}", 540f, currentY + 20f, summaryTextPaint)
+                canvas.drawText("إجمالي المطلوب: $totalRequired دج | المدفوع: $totalPaid دج", 540f, currentY + 38f, summaryTextPaint)
+                summaryTextPaint.color = Color.rgb(21, 101, 192)
+                canvas.drawText("إجمالي الرصيد المقدم: $totalCreditBalance دج", 540f, currentY + 56f, summaryTextPaint)
 
-            summaryValPaint.color = Color.rgb(198, 40, 40)
-            canvas.drawText("إجمالي الديون: $totalDebt دج", 55f, currentY + 30f, summaryValPaint)
+                summaryValPaint.color = Color.rgb(198, 40, 40)
+                canvas.drawText("إجمالي الديون: $totalDebt دج", 55f, currentY + 37f, summaryValPaint)
 
-            currentY += 65f
+                currentY += 80f
+            } else {
+                canvas.drawText("عدد ${terms.scoutPluralDefinite} المدينين: $totalScoutsCount ${terms.scoutSingular}", 540f, currentY + 22f, summaryTextPaint)
+                canvas.drawText("إجمالي المطلوب: $totalRequired دج | المدفوع: $totalPaid دج", 540f, currentY + 40f, summaryTextPaint)
+
+                summaryValPaint.color = Color.rgb(198, 40, 40)
+                canvas.drawText("إجمالي الديون: $totalDebt دج", 55f, currentY + 30f, summaryValPaint)
+
+                currentY += 65f
+            }
         }
 
-        // Table Header
+        // Table Header (5 columns: الاسم | المطلوب | المدفوع | الرصيد المقدم | الدين المستحق)
         val thBgPaint = Paint().apply {
             color = Color.rgb(238, 243, 238)
             style = Paint.Style.FILL
@@ -1697,7 +1713,7 @@ object PdfExporter {
         }
         val thTextPaint = Paint().apply {
             color = primaryGreen
-            textSize = 9.5f
+            textSize = 9f
             typeface = boldCairo
             isAntiAlias = true
             textAlign = Paint.Align.RIGHT
@@ -1706,11 +1722,18 @@ object PdfExporter {
         canvas.drawRect(40f, currentY, 555f, currentY + 24f, thBgPaint)
         canvas.drawRect(40f, currentY, 555f, currentY + 24f, thBorderPaint)
 
-        canvas.drawText("اسم ${terms.scoutSingularDefinite}", 550f, currentY + 16f, thTextPaint)
-        canvas.drawText("المطلوب", 330f, currentY + 16f, thTextPaint)
-        canvas.drawText("المدفوع", 210f, currentY + 16f, thTextPaint)
+        val colNameRightX = 550f
+        val colRequiredRightX = 365f
+        val colPaidRightX = 285f
+        val colCreditRightX = 205f
+        val colDebtLeftX = 45f
+
+        canvas.drawText("اسم ${terms.scoutSingularDefinite}", colNameRightX, currentY + 16f, thTextPaint)
+        canvas.drawText("المطلوب", colRequiredRightX, currentY + 16f, thTextPaint)
+        canvas.drawText("المدفوع", colPaidRightX, currentY + 16f, thTextPaint)
+        canvas.drawText("الرصيد المقدم", colCreditRightX, currentY + 16f, thTextPaint)
         thTextPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText("الدين المستحق", 45f, currentY + 16f, thTextPaint)
+        canvas.drawText("الدين المستحق", colDebtLeftX, currentY + 16f, thTextPaint)
 
         currentY += 24f
 
@@ -1735,7 +1758,14 @@ object PdfExporter {
             }
             val textPaint = Paint().apply {
                 color = Color.rgb(33, 33, 33)
-                textSize = 9.5f
+                textSize = 9f
+                typeface = cairoTypeface
+                isAntiAlias = true
+                textAlign = Paint.Align.RIGHT
+            }
+            val creditValPaint = Paint().apply {
+                color = Color.rgb(21, 101, 192)
+                textSize = 9f
                 typeface = cairoTypeface
                 isAntiAlias = true
                 textAlign = Paint.Align.RIGHT
@@ -1757,12 +1787,14 @@ object PdfExporter {
                 canvas.drawRect(40f, rowTop, 555f, rowBottom, rowBorderPaint)
 
                 textPaint.textAlign = Paint.Align.RIGHT
-                val nameTrunc = if (debt.scoutFullName.length > 25) debt.scoutFullName.take(24) + "…" else debt.scoutFullName
-                canvas.drawText(nameTrunc, 550f, rowTop + 16f, textPaint)
-                canvas.drawText("${debt.totalRequired} دج", 330f, rowTop + 16f, textPaint)
-                canvas.drawText("${debt.totalPaid} دج", 210f, rowTop + 16f, textPaint)
+                val nameTrunc = if (debt.scoutFullName.length > 22) debt.scoutFullName.take(21) + "…" else debt.scoutFullName
+                canvas.drawText(nameTrunc, colNameRightX, rowTop + 16f, textPaint)
+                canvas.drawText("${debt.totalRequired} دج", colRequiredRightX, rowTop + 16f, textPaint)
+                canvas.drawText("${debt.totalPaid} دج", colPaidRightX, rowTop + 16f, textPaint)
+                creditValPaint.color = if (debt.creditBalance > 0) Color.rgb(21, 101, 192) else Color.rgb(120, 120, 120)
+                canvas.drawText("${debt.creditBalance} دج", colCreditRightX, rowTop + 16f, creditValPaint)
 
-                canvas.drawText("${debt.totalDebt} دج", 45f, rowTop + 16f, debtValPaint)
+                canvas.drawText("${debt.totalDebt} دج", colDebtLeftX, rowTop + 16f, debtValPaint)
                 currentY += 24f
             }
 
@@ -1776,20 +1808,34 @@ object PdfExporter {
 
                 val totalLabelPaint = Paint().apply {
                     color = primaryGreen
-                    textSize = 10f
+                    textSize = 9.5f
                     typeface = boldCairo
                     isAntiAlias = true
                     textAlign = Paint.Align.RIGHT
                 }
-                canvas.drawText("المجموع الكلي للديون المستحقة:", 550f, currentY + 17f, totalLabelPaint)
+                canvas.drawText("المجموع الكلي:", colNameRightX, currentY + 17f, totalLabelPaint)
+
+                val totalColValPaint = Paint().apply {
+                    textSize = 9.5f
+                    typeface = boldCairo
+                    isAntiAlias = true
+                    textAlign = Paint.Align.RIGHT
+                }
+                totalColValPaint.color = Color.rgb(50, 50, 50)
+                canvas.drawText("$totalRequired دج", colRequiredRightX, currentY + 17f, totalColValPaint)
+                totalColValPaint.color = primaryGreen
+                canvas.drawText("$totalPaid دج", colPaidRightX, currentY + 17f, totalColValPaint)
+                totalColValPaint.color = Color.rgb(21, 101, 192)
+                canvas.drawText("$totalCreditBalance دج", colCreditRightX, currentY + 17f, totalColValPaint)
+
                 val totalNumberPaint = Paint().apply {
                     color = Color.rgb(198, 40, 40)
-                    textSize = 11f
+                    textSize = 10f
                     typeface = boldCairo
                     isAntiAlias = true
                     textAlign = Paint.Align.LEFT
                 }
-                canvas.drawText("$totalDebt دج", 45f, currentY + 17f, totalNumberPaint)
+                canvas.drawText("$totalDebt دج", colDebtLeftX, currentY + 17f, totalNumberPaint)
             }
         }
 
