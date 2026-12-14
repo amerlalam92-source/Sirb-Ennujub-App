@@ -40,6 +40,17 @@ class SettingsHubScreenStructureTest {
         return null
     }
 
+    private fun readSettingsScreen(relativePath: String): String {
+        val candidates = listOf(
+            File("app/src/main/java/com/example/presentation/settings/$relativePath"),
+            File("src/main/java/com/example/presentation/settings/$relativePath"),
+            File("../app/src/main/java/com/example/presentation/settings/$relativePath")
+        )
+        val file = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+        return file.readText()
+    }
+
     @Test
     fun `structure - main-only settings cards in SettingsHubScreen are strictly guarded by SettingsHubSection policy`() {
         val source = readSettingsHubScreen()
@@ -66,5 +77,19 @@ class SettingsHubScreenStructureTest {
                 guardHeader != null && guardHeader.contains(expectedGuard)
             )
         }
+    }
+
+    @Test
+    fun `structure - GeneralSettingsScreen hosts ActivityRemindersSection without points or criteria, and EvaluationPointsSettingsScreen does the inverse`() {
+        val generalSource = readSettingsScreen("screens/GeneralSettingsScreen.kt")
+        assertTrue(generalSource.contains("ActivityRemindersSection("))
+        assertTrue(!generalSource.contains("PointSettingRow("))
+        assertTrue(!generalSource.contains("add_criteria_button"))
+
+        val evalPointsSource = readSettingsScreen("screens/EvaluationPointsSettingsScreen.kt")
+        assertTrue(evalPointsSource.contains("tag = \"base_points\""))
+        assertTrue(evalPointsSource.contains("add_criteria_button"))
+        assertTrue(!evalPointsSource.contains("ActivityRemindersSection("))
+        assertTrue(!evalPointsSource.contains("reminders_enabled_switch"))
     }
 }
