@@ -377,13 +377,23 @@ class BatchAFBugsTest {
                 ),
                 reference = mock(DocumentReference::class.java)
             )
+            val legacyEmptySnap = mock(QuerySnapshot::class.java)
+            `when`(legacyEmptySnap.documents).thenReturn(emptyList())
+            val legacyEmptyQuery = mock(Query::class.java)
+            `when`(legacyEmptyQuery.get()).thenReturn(Tasks.forResult(legacyEmptySnap))
+
             val legacyTxSnap = mock(QuerySnapshot::class.java)
             `when`(legacyTxSnap.documents).thenReturn(listOf(legacyTxDoc))
             val legacyTxQuery = mock(Query::class.java)
             `when`(legacyTxQuery.get()).thenReturn(Tasks.forResult(legacyTxSnap))
             val legacyTxCol = mock(CollectionReference::class.java)
             `when`(legacyTxCol.whereEqualTo("relatedActivityId", "act_del")).thenReturn(legacyTxQuery)
+            `when`(legacyTxCol.whereEqualTo("activityId", "act_del")).thenReturn(legacyEmptyQuery)
+            `when`(legacyTxCol.whereEqualTo("targetId", "act_del")).thenReturn(legacyEmptyQuery)
+            val legacySubsCol = mock(CollectionReference::class.java)
+            `when`(legacySubsCol.whereEqualTo("activityId", "act_del")).thenReturn(legacyEmptyQuery)
             `when`(legacyFirestore.collection("finance_transactions")).thenReturn(legacyTxCol)
+            `when`(legacyFirestore.collection("finance_subscriptions")).thenReturn(legacySubsCol)
 
             val legacyRepo = ActivityRepositoryImpl(
                 dataSource = legacyDataSource,
@@ -397,15 +407,17 @@ class BatchAFBugsTest {
 
             val legacyRes = legacyRepo.deleteActivity("act_del")
             assertTrue(legacyRes.isFailure)
+            assertTrue(legacyRes.exceptionOrNull() is com.example.domain.activity.LegacyDebtPaymentsException)
             assertTrue(legacyRes.exceptionOrNull() is UserFacingException)
             assertEquals(
                 "لا يمكن حذف هذا النشاط لاحتوائه على دفعات قديمة. يرجى تصحيح الأرصدة يدوياً أولاً لحماية البيانات.",
                 legacyRes.exceptionOrNull()?.message
             )
+            @Suppress("DEPRECATION")
             verify(legacyFinanceRepo, never()).rollbackExactScoutDebts(anyString(), anyMap(), any())
             verify(legacyDataSource, never()).deleteActivity(anyString())
 
-            // Part B: Modern DEBT_PAYMENT with allocationBreakdown calls rollbackExactScoutDebts and deletes activity
+            // Part B: Modern DEBT_PAYMENT with allocationBreakdown rolls back subs & sets isRolledBack in ONE transaction
             val modernDataSource = mock(ActivityFirestoreDataSource::class.java)
             val modernFirestore = mock(FirebaseFirestore::class.java)
             val modernFinanceRepo = mock(FinanceRepository::class.java)
@@ -413,6 +425,8 @@ class BatchAFBugsTest {
             `when`(modernDataSource.deleteActivity("act_del")).thenReturn(Result.success(Unit))
 
             val txRef = mock(DocumentReference::class.java)
+            val sub1Ref = mock(DocumentReference::class.java)
+            val sub2Ref = mock(DocumentReference::class.java)
             val modernTxDoc = mockDocSnapshot(
                 id = "tx_modern",
                 fields = mapOf(
@@ -423,6 +437,34 @@ class BatchAFBugsTest {
                     "allocationBreakdown" to mapOf("a1" to 20L, "a2" to 15L)
                 ),
                 reference = txRef
+            )
+            val sub1Doc = mockDocSnapshot(
+                id = "a1_s1",
+                fields = mapOf(
+                    "scoutId" to "s1",
+                    "scoutFullName" to "أحمد",
+                    "activityId" to "a1",
+                    "activityTitle" to "نشاط 1",
+                    "activityDate" to 100L,
+                    "attendanceStatus" to "present",
+                    "requiredAmount" to 20L,
+                    "paidAmount" to 20L
+                ),
+                reference = sub1Ref
+            )
+            val sub2Doc = mockDocSnapshot(
+                id = "a2_s1",
+                fields = mapOf(
+                    "scoutId" to "s1",
+                    "scoutFullName" to "أحمد",
+                    "activityId" to "a2",
+                    "activityTitle" to "نشاط 2",
+                    "activityDate" to 200L,
+                    "attendanceStatus" to "present",
+                    "requiredAmount" to 30L,
+                    "paidAmount" to 15L
+                ),
+                reference = sub2Ref
             )
             val modernTxSnap = mock(QuerySnapshot::class.java)
             `when`(modernTxSnap.documents).thenReturn(listOf(modernTxDoc))
@@ -438,11 +480,14 @@ class BatchAFBugsTest {
             `when`(emptyQuery.get()).thenReturn(Tasks.forResult(emptySnap))
 
             val modernTxCol = mock(CollectionReference::class.java)
+            `when`(modernTxCol.document("tx_modern")).thenReturn(txRef)
             `when`(modernTxCol.whereEqualTo("relatedActivityId", "act_del")).thenReturn(relQuery)
             `when`(modernTxCol.whereEqualTo("activityId", "act_del")).thenReturn(emptyQuery)
             `when`(modernTxCol.whereEqualTo("targetId", "act_del")).thenReturn(emptyQuery)
 
             val subsCol = mock(CollectionReference::class.java)
+            `when`(subsCol.document("a1_s1")).thenReturn(sub1Ref)
+            `when`(subsCol.document("a2_s1")).thenReturn(sub2Ref)
             `when`(subsCol.whereEqualTo(anyString(), anyString())).thenReturn(emptyQuery)
             val actsCol = mock(CollectionReference::class.java)
             val actDocRef = mock(DocumentReference::class.java)
@@ -461,18 +506,13 @@ class BatchAFBugsTest {
 
             val mockTx = mock(Transaction::class.java)
             `when`(mockTx.get(txRef)).thenReturn(modernTxDoc)
+            `when`(mockTx.get(sub1Ref)).thenReturn(sub1Doc)
+            `when`(mockTx.get(sub2Ref)).thenReturn(sub2Doc)
             `when`(modernFirestore.runTransaction<Any>(any())).thenAnswer { inv ->
                 @Suppress("UNCHECKED_CAST")
                 val fn = inv.getArgument<Transaction.Function<Any>>(0)
                 Tasks.forResult(fn.apply(mockTx))
             }
-            `when`(
-                modernFinanceRepo.rollbackExactScoutDebts(
-                    scoutId = "s1",
-                    allocationBreakdown = mapOf("a1" to 20, "a2" to 15),
-                    excludeActivityId = "act_del"
-                )
-            ).thenReturn(Result.success(Unit))
 
             val modernRepo = ActivityRepositoryImpl(
                 dataSource = modernDataSource,
@@ -486,12 +526,11 @@ class BatchAFBugsTest {
 
             val modernRes = modernRepo.deleteActivity("act_del")
             assertTrue(modernRes.isSuccess)
-            verify(modernFinanceRepo).rollbackExactScoutDebts(
-                scoutId = "s1",
-                allocationBreakdown = mapOf("a1" to 20, "a2" to 15),
-                excludeActivityId = "act_del"
-            )
-            verify(mockTx).update(txRef, "isRolledBack", true)
+            @Suppress("DEPRECATION")
+            verify(modernFinanceRepo, never()).rollbackExactScoutDebts(anyString(), anyMap(), any())
+            verify(mockTx).update(eq(sub1Ref), anyMap())
+            verify(mockTx).update(eq(sub2Ref), anyMap())
+            verify(mockTx).update(eq(txRef), anyMap())
             verify(modernDataSource).deleteActivity("act_del")
         }
 

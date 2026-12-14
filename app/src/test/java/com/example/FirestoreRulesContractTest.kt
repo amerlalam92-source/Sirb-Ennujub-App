@@ -251,4 +251,21 @@ class FirestoreRulesContractTest {
         assertTrue(clauses[6].contains("getAfter(leaderPath(request.resource.data.succeededFromUid)).data.get('isMainLeader', true) == false"))
         assertTrue(clauses[6].contains("getAfter(leaderPath(request.resource.data.succeededFromUid)).data.get('successorUid', 'x') == ''"))
     }
+
+    @Test
+    fun `evaluations update rule allows leaderName unitId id and keeps scoutId activityId leaderId immutable`() {
+        val rules = readFirestoreRules()
+        val evalBlock = extractMatchBlock(rules, "match /evaluations/{docId}")
+        val updateRule = extractRuleStatement(evalBlock, "allow update:")
+
+        val hasOnlyRegex = Regex("""affectedKeys\(\)\.hasOnly\(\[(.*?)\]\)""", RegexOption.DOT_MATCHES_ALL)
+        val match = hasOnlyRegex.find(updateRule)
+            ?: error("Could not find affectedKeys().hasOnly([...]) in evaluations update rule")
+        val keys = Regex("'([^']+)'").findAll(match.groupValues[1]).map { it.groupValues[1] }.toSet()
+
+        assertTrue(keys.containsAll(listOf("criteriaScores", "penaltyAmount", "penaltyReason", "testedAmount", "createdAt", "leaderName", "unitId", "id")))
+        assertFalse("scoutId must stay immutable", "scoutId" in keys)
+        assertFalse("activityId must stay immutable", "activityId" in keys)
+        assertFalse("leaderId must stay immutable", "leaderId" in keys)
+    }
 }

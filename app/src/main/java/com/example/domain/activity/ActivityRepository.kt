@@ -67,6 +67,7 @@ interface ActivityRepository {
     suspend fun updateReport(id: String, report: String): Result<Unit>
     suspend fun cancelActivity(id: String): Result<Unit>
     suspend fun deleteActivity(id: String): Result<Unit>
+    suspend fun deleteActivity(id: String, options: DeleteActivityOptions): Result<Unit> = deleteActivity(id)
     suspend fun updateSubscriptionOverride(activityId: String, override: Map<String, Int>?): Result<Unit>
     suspend fun recalculateAllAttendanceFlags(): Result<MaintenanceReport>
 }

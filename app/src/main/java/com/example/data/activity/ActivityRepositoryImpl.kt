@@ -2,12 +2,18 @@ package com.example.data.activity
 
 import android.util.Log
 import com.example.data.attendance.AttendanceFirestoreDataSource
+import com.example.data.finance.DebtPaymentRollbackExecutor
+import com.example.data.finance.FirestoreDebtRollbackStore
+import com.example.data.finance.RollbackActor
 import com.example.data.log.ActivityLogDataSource
 import com.example.domain.activity.Activity
+import com.example.domain.activity.ActivityDeletionGuard
 import com.example.domain.activity.ActivityRepository
 import com.example.domain.activity.ActivityStatus
 import com.example.domain.activity.AttendanceFlagDecision
 import com.example.domain.activity.AttendanceMaintenancePolicy
+import com.example.domain.activity.DeleteActivityOptions
+import com.example.domain.activity.LegacyDebtPaymentsException
 import com.example.domain.activity.MaintenanceReport
 import com.example.domain.auth.AuthRepository
 import com.example.domain.common.UserFacingException
@@ -37,7 +43,12 @@ class ActivityRepositoryImpl(
     private val authRepository: AuthRepository,
     private val financeRepository: FinanceRepository,
     private val scoutRepository: ScoutRepository,
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val debtRollbackExecutor: DebtPaymentRollbackExecutor = DebtPaymentRollbackExecutor(
+        FirestoreDebtRollbackStore(firestore),
+        clock
+    )
 ) : ActivityRepository {
 
     private val _dateSyncWarnings = MutableStateFlow<String?>(null)
@@ -321,33 +332,62 @@ class ActivityRepositoryImpl(
         return result
     }
 
-    override suspend fun deleteActivity(id: String): Result<Unit> {
+    override suspend fun deleteActivity(id: String): Result<Unit> =
+        deleteActivity(id, DeleteActivityOptions())
+
+    override suspend fun deleteActivity(id: String, options: DeleteActivityOptions): Result<Unit> {
         if (authRepository.getCurrentLeader()?.isMainLeader != true) {
             return Result.failure(UserFacingException("حذف النشاط متاح للقائد الرئيسي فقط"))
         }
         val currentUser = authRepository.currentUser
         val existing = dataSource.getActivityById(id)
-        if (existing != null && existing.isLegacy()) {
-            return Result.failure(
-                IllegalStateException("لا يمكن حذف نشاط قديم لحماية البيانات المالية. يرجى تعديل البيانات يدوياً أولاً.")
-            )
-        }
         val title = existing?.title ?: "نشاط"
         val currentUnitId = existing?.unitId ?: authRepository.getCurrentLeader()?.unitId
 
         var cascadedAttendanceCount = 0
         var cascadedSubscriptionsCount = 0
         var cascadedTransactionsCount = 0
+        var legacyPaymentsCount = 0
+        var rollbackMismatchTotal = 0
 
         try {
+            // 1) Pre-flight read of linked financial records BEFORE any rollback or deletion
+            val subsSnapshot = firestore.collection("finance_subscriptions")
+                .whereEqualTo("activityId", id)
+                .get()
+                .await()
 
-            // 1) Rollback debts & advance credits linked via relatedActivityId BEFORE any deletions,
-            // marking isRolledBack = true transactionally so retries never roll back the same debt/credit twice.
             val txByRelatedActivityId = firestore.collection("finance_transactions")
                 .whereEqualTo("relatedActivityId", id)
                 .get()
                 .await()
+            val txByActivityId = firestore.collection("finance_transactions")
+                .whereEqualTo("activityId", id)
+                .get()
+                .await()
+            val txByTargetId = firestore.collection("finance_transactions")
+                .whereEqualTo("targetId", id)
+                .get()
+                .await()
+            val allTxDocs = (txByRelatedActivityId.documents + txByActivityId.documents + txByTargetId.documents)
+                .distinctBy { it.id }
 
+            val hasSubPayments = subsSnapshot.documents.any { doc ->
+                val paid = (doc.get("paidAmount") as? Number)?.toInt()
+                    ?: doc.getLong("paidAmount")?.toInt()
+                    ?: 0
+                paid > 0
+            }
+            val hasTxMoney = allTxDocs.any { doc ->
+                if (doc.getBoolean("isRolledBack") == true) return@any false
+                val amount = (doc.get("amount") as? Number)?.toInt()
+                    ?: doc.getLong("amount")?.toInt()
+                    ?: 0
+                amount > 0
+            }
+            val hasMoneyRecorded = hasSubPayments || hasTxMoney
+
+            var legacyTotalAmount = 0
             for (doc in txByRelatedActivityId.documents) {
                 if (doc.getBoolean("isRolledBack") == true) continue
                 val txType = FinanceTransactionType.fromKey(doc.getString("type"))
@@ -358,90 +398,159 @@ class ActivityRepositoryImpl(
                 if (txType == FinanceTransactionType.DEBT_PAYMENT && scoutId != null && amount > 0) {
                     val breakdown = parseAllocationBreakdown(doc.get("allocationBreakdown"))
                     if (breakdown.isEmpty()) {
-                        return Result.failure(
-                            UserFacingException(
-                                "لا يمكن حذف هذا النشاط لاحتوائه على دفعات قديمة. يرجى تصحيح الأرصدة يدوياً أولاً لحماية البيانات."
-                            )
-                        )
+                        legacyPaymentsCount++
+                        legacyTotalAmount += amount
                     }
                 }
             }
 
-            for (doc in txByRelatedActivityId.documents) {
-                val pendingRollback = firestore.runTransaction { tx ->
-                    val freshSnap = tx.get(doc.reference)
-                    if (!freshSnap.exists() || freshSnap.getBoolean("isRolledBack") == true) {
-                        return@runTransaction null
-                    }
-                    val freshType = FinanceTransactionType.fromKey(freshSnap.getString("type"))
-                    val freshScoutId = freshSnap.getString("scoutId")?.takeIf { it.isNotBlank() }
-                    val freshAmount = (freshSnap.get("amount") as? Number)?.toInt()
-                        ?: freshSnap.getLong("amount")?.toInt()
-                        ?: 0
+            val subActivityDate = subsSnapshot.documents
+                .mapNotNull { doc ->
+                    ((doc.get("activityDate") as? Number)?.toLong() ?: doc.getLong("activityDate"))
+                        ?.takeIf { it > 0L }
+                }
+                .minOrNull() ?: 0L
+            val effectiveStartDate = (existing?.startDate ?: 0L).takeIf { it > 0L } ?: subActivityDate
 
-                    if (freshType == FinanceTransactionType.ADVANCE_PAYMENT && freshScoutId != null && freshAmount > 0) {
-                        val scoutRef = firestore.collection("scouts").document(freshScoutId)
-                        val scoutSnap = tx.get(scoutRef)
-                        if (!scoutSnap.exists()) {
-                            throw IllegalStateException("الشبل غير موجود")
-                        }
-                        val currentBalance = (scoutSnap.get("creditBalance") as? Number)?.toInt()
-                            ?: scoutSnap.getLong("creditBalance")?.toInt()
-                            ?: 0
-                        val newBalance = (currentBalance - freshAmount).coerceAtLeast(0)
-                        if (newBalance != currentBalance) {
-                            val scoutUpdates = mutableMapOf<String, Any>(
-                                "creditBalance" to newBalance,
-                                "updatedAt" to System.currentTimeMillis()
-                            )
-                            val uid = currentUser?.uid.orEmpty()
-                            if (uid.isNotBlank()) {
-                                scoutUpdates["updatedBy"] = uid
-                            }
-                            tx.update(scoutRef, scoutUpdates)
-                        }
-                        tx.update(doc.reference, "isRolledBack", true)
-                        return@runTransaction null
-                    }
+            if (hasMoneyRecorded && effectiveStartDate > 0L) {
+                authRepository.verifyDeviceClock().getOrElse { return Result.failure(it) }
+            }
 
-                    if (freshType == FinanceTransactionType.DEBT_PAYMENT && freshScoutId != null && freshAmount > 0) {
-                        val freshBreakdown = parseAllocationBreakdown(freshSnap.get("allocationBreakdown"))
-                        if (freshBreakdown.isEmpty()) {
-                            throw UserFacingException(
-                                "لا يمكن حذف هذا النشاط لاحتوائه على دفعات قديمة. يرجى تصحيح الأرصدة يدوياً أولاً لحماية البيانات."
-                            )
-                        }
-                        freshScoutId to freshBreakdown
-                    } else {
-                        null
-                    }
-                }.await() ?: continue
-
-                val (scoutId, breakdown) = pendingRollback
-                val rollbackResult = financeRepository.rollbackExactScoutDebts(
-                    scoutId = scoutId,
-                    allocationBreakdown = breakdown,
-                    excludeActivityId = id
+            val nowMillis = clock()
+            when (
+                val decision = ActivityDeletionGuard.decide(
+                    activityStartDateMillis = effectiveStartDate,
+                    nowMillis = nowMillis,
+                    hasMoneyRecorded = hasMoneyRecorded,
+                    isLegacyActivity = existing?.isLegacy() == true,
+                    legacyPaymentsCount = legacyPaymentsCount,
+                    legacyTotalAmount = legacyTotalAmount,
+                    allowLegacyOverride = options.allowLegacyOverride
                 )
-                if (rollbackResult.isFailure) {
+            ) {
+                ActivityDeletionGuard.Decision.Allowed -> Unit
+                ActivityDeletionGuard.Decision.Locked -> {
                     return Result.failure(
-                        Exception("فشل التراجع عن العمليات المالية. لم يتم حذف النشاط لحماية البيانات.")
+                        UserFacingException("لا يمكن حذف نشاط مضى عليه أكثر من أسبوع بعد تسجيل معاملات مالية.")
                     )
                 }
-                firestore.runTransaction { tx ->
-                    val freshSnap = tx.get(doc.reference)
-                    if (freshSnap.exists() && freshSnap.getBoolean("isRolledBack") != true) {
-                        tx.update(doc.reference, "isRolledBack", true)
-                    }
-                }.await()
+                is ActivityDeletionGuard.Decision.LegacyRequiresOverride -> {
+                    return Result.failure(
+                        LegacyDebtPaymentsException(
+                            legacyCount = decision.legacyPaymentsCount,
+                            legacyTotalAmount = decision.legacyTotalAmount
+                        )
+                    )
+                }
             }
 
-            // 2) Delete financial records first (subscriptions, then transactions) so interruptions never leave
+            // 2) Rollback advance credits & DEBT_PAYMENT allocations linked via relatedActivityId BEFORE deletions,
+            // marking isRolledBack = true atomically in the same transaction so retries never double-rollback.
+            val debtPaymentTxIds = mutableListOf<String>()
+            for (doc in txByRelatedActivityId.documents) {
+                if (doc.getBoolean("isRolledBack") == true) continue
+                val txType = FinanceTransactionType.fromKey(doc.getString("type"))
+                val scoutId = doc.getString("scoutId")?.takeIf { it.isNotBlank() }
+                val amount = (doc.get("amount") as? Number)?.toInt()
+                    ?: doc.getLong("amount")?.toInt()
+                    ?: 0
+                if (scoutId == null || amount <= 0) continue
+
+                when (txType) {
+                    FinanceTransactionType.ADVANCE_PAYMENT -> {
+                        firestore.runTransaction { tx ->
+                            val freshSnap = tx.get(doc.reference)
+                            if (!freshSnap.exists() || freshSnap.getBoolean("isRolledBack") == true) {
+                                return@runTransaction null
+                            }
+                            val freshType = FinanceTransactionType.fromKey(freshSnap.getString("type"))
+                            val freshScoutId = freshSnap.getString("scoutId")?.takeIf { it.isNotBlank() }
+                            val freshAmount = (freshSnap.get("amount") as? Number)?.toInt()
+                                ?: freshSnap.getLong("amount")?.toInt()
+                                ?: 0
+                            if (freshType == FinanceTransactionType.ADVANCE_PAYMENT && freshScoutId != null && freshAmount > 0) {
+                                val scoutRef = firestore.collection("scouts").document(freshScoutId)
+                                val scoutSnap = tx.get(scoutRef)
+                                if (!scoutSnap.exists()) {
+                                    throw IllegalStateException("الشبل غير موجود")
+                                }
+                                val currentBalance = (scoutSnap.get("creditBalance") as? Number)?.toInt()
+                                    ?: scoutSnap.getLong("creditBalance")?.toInt()
+                                    ?: 0
+                                val newBalance = (currentBalance - freshAmount).coerceAtLeast(0)
+                                if (newBalance != currentBalance) {
+                                    val scoutUpdates = mutableMapOf<String, Any>(
+                                        "creditBalance" to newBalance,
+                                        "updatedAt" to clock()
+                                    )
+                                    val uid = currentUser?.uid.orEmpty()
+                                    if (uid.isNotBlank()) {
+                                        scoutUpdates["updatedBy"] = uid
+                                    }
+                                    tx.update(scoutRef, scoutUpdates)
+                                }
+                                tx.update(doc.reference, "isRolledBack", true)
+                            }
+                            null
+                        }.await()
+                    }
+                    FinanceTransactionType.DEBT_PAYMENT -> debtPaymentTxIds.add(doc.id)
+                    else -> Unit
+                }
+            }
+
+            if (debtPaymentTxIds.isNotEmpty()) {
+                val rollbackResult = debtRollbackExecutor.execute(
+                    txIds = debtPaymentTxIds,
+                    excludeActivityId = id,
+                    allowLegacyOverride = options.allowLegacyOverride,
+                    actor = RollbackActor(
+                        uid = currentUser?.uid.orEmpty(),
+                        displayName = currentUser?.displayName ?: "قائد كشفي",
+                        unitId = currentUnitId
+                    )
+                )
+                if (rollbackResult.isFailure) {
+                    val err = rollbackResult.exceptionOrNull()
+                    if (err is CancellationException) throw err
+                    if (err is UserFacingException) return Result.failure(err)
+                    return Result.failure(
+                        Exception("فشل التراجع عن العمليات المالية. لم يتم حذف النشاط لحماية البيانات.", err)
+                    )
+                }
+                val outcome = rollbackResult.getOrThrow()
+                rollbackMismatchTotal = outcome.mismatches.sumOf { (it.requestedAmount - it.appliedAmount).coerceAtLeast(0) }
+                if (outcome.mismatches.isNotEmpty()) {
+                    Log.w(
+                        "ActivityRepository",
+                        "Rollback mismatches while deleting activity $id: count=${outcome.mismatches.size}, total=$rollbackMismatchTotal, mismatches=${outcome.mismatches}"
+                    )
+                    try {
+                        activityLogDataSource.logActivity(
+                            userId = currentUser?.uid.orEmpty(),
+                            userName = currentUser?.displayName ?: "قائد كشفي",
+                            action = "update",
+                            targetType = "finance_subscription",
+                            targetId = id,
+                            targetName = "فروق في التراجع عن تسديد الديون",
+                            details = "تعذر استرجاع $rollbackMismatchTotal دج عبر ${outcome.mismatches.size} اشتراك(ات) أثناء حذف النشاط $title",
+                            meta = mapOf(
+                                "activityId" to id,
+                                "mismatchCount" to outcome.mismatches.size,
+                                "rollbackMismatchTotal" to rollbackMismatchTotal
+                            ),
+                            unitId = currentUnitId
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("ActivityRepository", "Error logging rollback mismatches for $id: ${e.message}", e)
+                    }
+                }
+            }
+
+            // 3) Delete financial records first (subscriptions, then transactions) so interruptions never leave
             // orphaned active financial entries, while keeping the activity document until the end for safe retries.
-            val subsSnapshot = firestore.collection("finance_subscriptions")
-                .whereEqualTo("activityId", id)
-                .get()
-                .await()
             cascadedSubscriptionsCount = subsSnapshot.size()
             if (cascadedSubscriptionsCount > 0) {
                 subsSnapshot.documents.chunked(500).forEach { chunk ->
@@ -453,17 +562,7 @@ class ActivityRepositoryImpl(
                 }
             }
 
-            // 3) Delete finance_transactions for this activity (activityId == id OR targetId == id OR relatedActivityId == id)
-            val txByActivityId = firestore.collection("finance_transactions")
-                .whereEqualTo("activityId", id)
-                .get()
-                .await()
-            val txByTargetId = firestore.collection("finance_transactions")
-                .whereEqualTo("targetId", id)
-                .get()
-                .await()
-            val allTxDocs = (txByActivityId.documents + txByTargetId.documents + txByRelatedActivityId.documents)
-                .distinctBy { it.id }
+            // 4) Delete finance_transactions for this activity (activityId == id OR targetId == id OR relatedActivityId == id)
             cascadedTransactionsCount = allTxDocs.size
             if (cascadedTransactionsCount > 0) {
                 allTxDocs.chunked(500).forEach { chunk ->
@@ -475,7 +574,7 @@ class ActivityRepositoryImpl(
                 }
             }
 
-            // 4) Delete attendance subcollection
+            // 5) Delete attendance subcollection
             val attendanceCollection = firestore.collection("activities")
                 .document(id)
                 .collection("attendance")
@@ -500,10 +599,23 @@ class ActivityRepositoryImpl(
             )
         }
 
-        // 5) Delete activity document last so any earlier interruption can be safely retried
+        // 6) Delete activity document last so any earlier interruption can be safely retried
         val result = dataSource.deleteActivity(id)
         if (!result.isSuccess) {
             return result
+        }
+
+        val logMeta = linkedMapOf<String, Any>(
+            "cascadedAttendanceCount" to cascadedAttendanceCount,
+            "cascadedSubscriptionsCount" to cascadedSubscriptionsCount,
+            "cascadedTransactionsCount" to cascadedTransactionsCount
+        )
+        if (options.allowLegacyOverride) {
+            logMeta["legacyOverride"] = true
+            logMeta["legacyPaymentsCount"] = legacyPaymentsCount
+        }
+        if (rollbackMismatchTotal > 0) {
+            logMeta["rollbackMismatchTotal"] = rollbackMismatchTotal
         }
 
         activityLogDataSource.logActivity(
@@ -514,11 +626,7 @@ class ActivityRepositoryImpl(
             targetId = id,
             targetName = title,
             unitId = currentUnitId,
-            meta = mapOf(
-                "cascadedAttendanceCount" to cascadedAttendanceCount,
-                "cascadedSubscriptionsCount" to cascadedSubscriptionsCount,
-                "cascadedTransactionsCount" to cascadedTransactionsCount
-            )
+            meta = logMeta
         )
 
         return Result.success(Unit)

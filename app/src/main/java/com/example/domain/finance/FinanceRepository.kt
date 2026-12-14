@@ -67,6 +67,15 @@ interface FinanceRepository {
         onAsyncFailure: ((Throwable) -> Unit)? = null,
         onServerResult: ((Result<Unit>) -> Unit)? = null
     ): Result<Unit>
+    /**
+     * Legacy helper that rolled back subscription debts in its own transaction without marking
+     * the source transaction document as rolled back.
+     *
+     * **Invariant:** Do NOT split subscription rollback and `isRolledBack = true` across two
+     * transactions; use [com.example.data.finance.DebtPaymentRollbackExecutor] so both updates
+     * commit or abort atomically inside one transaction.
+     */
+    @Deprecated("Use DebtPaymentRollbackExecutor for atomic single-transaction debt rollback + isRolledBack marking")
     suspend fun rollbackExactScoutDebts(
         scoutId: String,
         allocationBreakdown: Map<String, Int>,

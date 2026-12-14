@@ -134,6 +134,7 @@ fun ActivityDetailScreen(
     val isDeleting by viewModel.isDeleting.collectAsStateWithLifecycle()
     val isActionBusy by viewModel.isActionBusy.collectAsStateWithLifecycle()
     val actionError by viewModel.actionError.collectAsStateWithLifecycle()
+    val legacyOverridePrompt by viewModel.legacyOverridePrompt.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -144,6 +145,12 @@ fun ActivityDetailScreen(
     var reportText by remember { mutableStateOf("") }
     var isAttendanceListExpanded by rememberSaveable { mutableStateOf(false) }
     var isExportingAttendancePdf by remember { mutableStateOf(false) }
+
+    LaunchedEffect(legacyOverridePrompt) {
+        if (legacyOverridePrompt != null) {
+            showDeleteDialog = false
+        }
+    }
 
     LaunchedEffect(activityId) {
         viewModel.loadActivityDetail(activityId)
@@ -236,26 +243,15 @@ fun ActivityDetailScreen(
 
                         // زر حذف النشاط (للقائد الرئيسي فقط)
                         if (isMainLeader) {
-                            val isLegacyActivity = activity.isLegacy()
                             IconButton(
-                                onClick = {
-                                    if (isLegacyActivity) {
-                                        Toast.makeText(
-                                            context,
-                                            "لا يمكن حذف الأنشطة القديمة. يرجى تعديل المالية يدوياً أولاً.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    } else {
-                                        showDeleteDialog = true
-                                    }
-                                },
+                                onClick = { showDeleteDialog = true },
                                 enabled = !isDeleting,
                                 modifier = Modifier.testTag("delete_activity_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
-                                    contentDescription = "حذف النشاط",
-                                    tint = if (isLegacyActivity || isDeleting) {
+                                    contentDescription = stringResource(id = R.string.delete_activity_action),
+                                    tint = if (isDeleting) {
                                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                     } else {
                                         MaterialTheme.colorScheme.error
@@ -1054,6 +1050,89 @@ fun ActivityDetailScreen(
                 TextButton(
                     onClick = { if (!isDeleting) showDeleteDialog = false },
                     enabled = !isDeleting
+                ) {
+                    Text(stringResource(id = R.string.cancel_action))
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            properties = DialogProperties(
+                dismissOnBackPress = !isDeleting,
+                dismissOnClickOutside = !isDeleting
+            )
+        )
+    }
+
+    // حوار التأكيد الصريح لتجاوز حماية البيانات القديمة
+    legacyOverridePrompt?.let { prompt ->
+        var confirmInput by remember(prompt) { mutableStateOf("") }
+        val expectedConfirmWord = stringResource(id = R.string.legacy_override_confirm_word)
+        val canConfirmOverride = confirmInput.trim() == expectedConfirmWord && !isDeleting
+
+        AppAlertDialog(
+            modifier = Modifier.testTag("legacy_override_dialog"),
+            onDismissRequest = { if (!isDeleting) viewModel.dismissLegacyOverridePrompt() },
+            title = {
+                Text(
+                    text = stringResource(id = R.string.legacy_override_dialog_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.error
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = if (prompt.legacyCount > 0) {
+                            stringResource(
+                                id = R.string.legacy_override_dialog_payments_message_format,
+                                prompt.legacyCount,
+                                prompt.legacyTotalAmount
+                            )
+                        } else {
+                            stringResource(id = R.string.legacy_override_dialog_activity_message)
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedTextField(
+                        value = confirmInput,
+                        onValueChange = { confirmInput = it },
+                        label = { Text(stringResource(id = R.string.legacy_override_input_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("legacy_override_input"),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.confirmLegacyOverrideDelete() },
+                    enabled = canConfirmOverride,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("legacy_override_confirm")
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                    } else {
+                        Text(stringResource(id = R.string.legacy_override_confirm_button))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { if (!isDeleting) viewModel.dismissLegacyOverridePrompt() },
+                    enabled = !isDeleting,
+                    modifier = Modifier.testTag("legacy_override_cancel")
                 ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }

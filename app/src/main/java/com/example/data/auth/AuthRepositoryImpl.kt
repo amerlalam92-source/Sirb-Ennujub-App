@@ -7,6 +7,7 @@ import com.example.data.firestore.safeString
 import com.example.domain.auth.AccountDeletionPlan
 import com.example.domain.auth.AccountDeletionPolicy
 import com.example.domain.auth.AuthRepository
+import com.example.domain.auth.ClockVerificationPolicy
 import com.example.domain.auth.HeartbeatPolicy
 import com.example.domain.auth.Leader
 import com.example.domain.auth.RecentLoginPolicy
@@ -42,7 +43,8 @@ class AuthRepositoryImpl(
     private val onLogout: (() -> Unit)? = null,
     private val onLoginSuccess: (() -> Unit)? = null,
     private val leaderStore: LeaderStore = FirestoreLeaderStore(firestore),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val elapsedClock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 ) : AuthRepository {
 
     companion object {
@@ -58,6 +60,9 @@ class AuthRepositoryImpl(
 
     @Volatile
     private var lastHeartbeatAtMillis: Long = 0L
+
+    @Volatile
+    private var lastVerifiedElapsedMillis: Long = -1L
 
     @Volatile
     private var lastHeartbeatAttemptAtMillis: Long = 0L
@@ -246,6 +251,7 @@ class AuthRepositoryImpl(
     private fun resetHeartbeatState() {
         lastHeartbeatUid = null
         lastHeartbeatAtMillis = 0L
+        lastVerifiedElapsedMillis = -1L
         lastHeartbeatAttemptAtMillis = 0L
         lastHeartbeatAttemptFailed = false
         heartbeatInFlight.set(false)
@@ -518,6 +524,78 @@ class AuthRepositoryImpl(
 
     override suspend fun updateLastSeen(): Result<Unit> = updateLastSeenInternal(force = false)
 
+    override suspend fun verifyDeviceClock(): Result<Unit> {
+        // Firestore rules bound lastSeenMillis writes to [server - 24h, server + 5m] and monotonic
+        // non-decreasing, so small (<24h) setbacks are additionally caught against elapsedRealtime.
+        val uid = dataSource.currentUser?.uid
+            ?: return Result.failure(UserFacingException("يجب تسجيل الدخول أولاً للتحقق من توقيت الجهاز"))
+
+        val waited = withTimeoutOrNull(HEARTBEAT_TIMEOUT_MILLIS) {
+            while (heartbeatInFlight.get()) {
+                delay(50L)
+            }
+            true
+        }
+        if (waited == null) {
+            return Result.failure(UserFacingException("تعذر التحقق من توقيت الجهاز، يرجى المحاولة لاحقاً"))
+        }
+
+        if (uid == lastHeartbeatUid &&
+            ClockVerificationPolicy.isStillValid(
+                verifiedAtWallMillis = lastHeartbeatAtMillis,
+                verifiedAtElapsedMillis = lastVerifiedElapsedMillis,
+                nowWallMillis = clock(),
+                nowElapsedMillis = elapsedClock()
+            )
+        ) {
+            return Result.success(Unit)
+        }
+
+        if (!heartbeatInFlight.compareAndSet(false, true)) {
+            val waitedAgain = withTimeoutOrNull(HEARTBEAT_TIMEOUT_MILLIS) {
+                while (heartbeatInFlight.get()) {
+                    delay(50L)
+                }
+                true
+            }
+            if (waitedAgain == null) {
+                return Result.failure(UserFacingException("تعذر التحقق من توقيت الجهاز، يرجى المحاولة لاحقاً"))
+            }
+            if (uid == lastHeartbeatUid &&
+                ClockVerificationPolicy.isStillValid(
+                    verifiedAtWallMillis = lastHeartbeatAtMillis,
+                    verifiedAtElapsedMillis = lastVerifiedElapsedMillis,
+                    nowWallMillis = clock(),
+                    nowElapsedMillis = elapsedClock()
+                )
+            ) {
+                return Result.success(Unit)
+            }
+            if (!heartbeatInFlight.compareAndSet(false, true)) {
+                return Result.failure(UserFacingException("تعذر التحقق من توقيت الجهاز، يرجى المحاولة لاحقاً"))
+            }
+        }
+
+        return try {
+            val writeResult = writeHeartbeat(uid)
+            if (writeResult.isSuccess) {
+                Result.success(Unit)
+            } else {
+                val err = writeResult.exceptionOrNull()
+                val arabicMessage = if (err is FirebaseFirestoreException &&
+                    err.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                ) {
+                    "توقيت الجهاز غير صحيح، يرجى ضبط التاريخ والوقت تلقائياً والمحاولة مجدداً"
+                } else {
+                    "تعذر التحقق من توقيت الجهاز عبر الخادم، يرجى التأكد من الاتصال بالإنترنت والمحاولة لاحقاً"
+                }
+                Result.failure(UserFacingException(arabicMessage, err))
+            }
+        } finally {
+            heartbeatInFlight.set(false)
+        }
+    }
+
     private suspend fun updateLastSeenInternal(force: Boolean): Result<Unit> {
         val uid = dataSource.currentUser?.uid ?: return Result.success(Unit)
         val initialNow = clock()
@@ -539,6 +617,14 @@ class AuthRepositoryImpl(
         }
 
         return try {
+            writeHeartbeat(uid)
+        } finally {
+            heartbeatInFlight.set(false)
+        }
+    }
+
+    private suspend fun writeHeartbeat(uid: String): Result<Unit> {
+        return try {
             val writeTime = clock()
             val completed = withTimeoutOrNull(HEARTBEAT_TIMEOUT_MILLIS) {
                 firestore.collection(LeaderFields.COLLECTION_LEADERS)
@@ -555,6 +641,7 @@ class AuthRepositoryImpl(
             } else {
                 lastHeartbeatUid = uid
                 lastHeartbeatAtMillis = writeTime
+                lastVerifiedElapsedMillis = elapsedClock()
                 lastHeartbeatAttemptAtMillis = writeTime
                 lastHeartbeatAttemptFailed = false
                 cachedLeader = cachedLeader?.takeIf { it.uid == uid }?.copy(lastSeenMillis = writeTime)
@@ -576,8 +663,6 @@ class AuthRepositoryImpl(
             lastHeartbeatAttemptFailed = true
             Log.w(TAG, "Silent lastSeenMillis update skipped for $uid", e)
             Result.failure(e)
-        } finally {
-            heartbeatInFlight.set(false)
         }
     }
 

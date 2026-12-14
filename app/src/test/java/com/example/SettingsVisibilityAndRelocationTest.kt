@@ -111,7 +111,6 @@ class SettingsVisibilityAndRelocationTest {
         )
     }
 
-    @Ignore("Flaky in CI")
     @Test
     fun `normal leader only sees General Settings and Account Settings in SettingsHubScreen`() {
         val viewModel = createViewModel(isMainLeader = false)
@@ -148,7 +147,6 @@ class SettingsVisibilityAndRelocationTest {
         composeRule.onNodeWithTag("settings_card_main_leader").assertDoesNotExist()
     }
 
-    @Ignore("Flaky in CI")
     @Test
     fun `main leader sees General, Evaluation and Points, Finance, Main Leader, and Account Settings`() {
         val viewModel = createViewModel(isMainLeader = true)
@@ -185,7 +183,6 @@ class SettingsVisibilityAndRelocationTest {
         composeRule.onNodeWithTag("settings_card_account").assertIsDisplayed()
     }
 
-    @Ignore("Flaky in CI")
     @Test
     fun `GeneralSettingsScreen shows ActivityRemindersSection for normal leaders and excludes evaluation points`() {
         val viewModel = createViewModel(isMainLeader = false)
@@ -210,7 +207,6 @@ class SettingsVisibilityAndRelocationTest {
         composeRule.onNodeWithTag("add_criteria_button").assertDoesNotExist()
     }
 
-    @Ignore("Flaky in CI")
     @Test
     fun `EvaluationPointsSettingsScreen shows points and criteria without ActivityRemindersSection`() {
         val viewModel = createViewModel(isMainLeader = true)
@@ -303,6 +299,7 @@ class SettingsVisibilityAndRelocationTest {
         override suspend fun reloadUser(): Result<Boolean> = Result.success(true)
         override fun logout() = Unit
         override fun observeAllLeaders(): Flow<List<Leader>> = flowOf(emptyList())
+        override fun observeApprovedLeaders(): Flow<List<Leader>> = flowOf(emptyList())
         override fun observeCurrentLeader(): Flow<Leader?> = flowOf(currentLeader)
         override suspend fun getAllLeaders(excludeUid: String): Result<List<Leader>> = Result.success(emptyList())
         override suspend fun getCurrentLeader(): Leader? = currentLeader

@@ -33,4 +33,4 @@ jobs:
 
       - name: Run Firestore rules emulator tests
         working-directory: rules-tests
-        run: npx firebase emulators:exec --only firestore --project sirb-ennujub-rules-test "npx mocha leaders.rules.test.js --timeout 15000"
+        run: npx firebase emulators:exec --only firestore --project sirb-ennujub-rules-test "npx mocha \"*.rules.test.js\" --timeout 15000"

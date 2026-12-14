@@ -1219,6 +1219,14 @@
     <string name="auto_succession_dialog_title">انتقال الرئاسة تلقائياً</string>
     <string name="auto_succession_dialog_message">لقد تم نقل الرئاسة إليك تلقائياً بسبب غياب القائد السابق لأكثر من أسبوع. يرجى اختيار خليفة جديد من الإعدادات.</string>
     <string name="auto_succession_dialog_confirm">تعيين خليفة جديد</string>
+
+    <!-- حوار تأكيد حذف الأنشطة أو الدفعات القديمة -->
+    <string name="legacy_override_dialog_title">تأكيد حذف بيانات مالية قديمة</string>
+    <string name="legacy_override_dialog_payments_message_format">يحتوي هذا النشاط على %1$d دفعة قديمة بإجمالي %2$d دج لا تتوفر لها تفاصيل توزيع دقيقة. قد يؤثر الحذف على أرصدة الديون السابقة.\n\nللمتابعة على مسؤوليتك، اكتب كلمة «تأكيد» أدناه:</string>
+    <string name="legacy_override_dialog_activity_message">هذا النشاط قديم ويحتوي على سجلات مالية مسجلة. قد يؤثر حذفه على الأرصدة السابقة.\n\nللمتابعة على مسؤوليتك، اكتب كلمة «تأكيد» أدناه:</string>
+    <string name="legacy_override_input_label">اكتب: تأكيد</string>
+    <string name="legacy_override_confirm_word">تأكيد</string>
+    <string name="legacy_override_confirm_button">حذف نهائياً</string>
 </resources>
 
 

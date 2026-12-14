@@ -69,6 +69,7 @@ fun SettingsHubScreen(
     modifier: Modifier = Modifier
 ) {
     val isMainLeader by viewModel.isMainLeader.collectAsStateWithLifecycle()
+    val sections = SettingsHubSectionPolicy.visibleSections(isMainLeader)
     val terms = LocalAppTerms.current
 
     Scaffold(
@@ -99,20 +100,22 @@ fun SettingsHubScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. الإعدادات العامة (تذكيرات الأنشطة) — متاحة لجميع القادة
-            item {
-                SettingsCategoryCard(
-                    title = stringResource(id = R.string.settings_general_title),
-                    subtitle = stringResource(id = R.string.settings_general_subtitle),
-                    icon = Icons.Default.NotificationsActive,
-                    iconContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    testTag = "settings_card_general",
-                    onClick = onNavigateToGeneralSettings
-                )
+            if (SettingsHubSection.GENERAL in sections) {
+                item {
+                    SettingsCategoryCard(
+                        title = stringResource(id = R.string.settings_general_title),
+                        subtitle = stringResource(id = R.string.settings_general_subtitle),
+                        icon = Icons.Default.NotificationsActive,
+                        iconContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        testTag = "settings_card_general",
+                        onClick = onNavigateToGeneralSettings
+                    )
+                }
             }
 
             // 2. إعدادات التقييم والنقاط — للقائد الرئيسي فقط
-            if (isMainLeader) {
+            if (SettingsHubSection.EVALUATION_POINTS in sections) {
                 item {
                     SettingsCategoryCard(
                         title = stringResource(id = R.string.settings_eval_points_title),
@@ -124,8 +127,10 @@ fun SettingsHubScreen(
                         onClick = onNavigateToEvaluationPointsSettings
                     )
                 }
+            }
 
-                // 3. الإعدادات المالية — للقائد الرئيسي فقط
+            // 3. الإعدادات المالية — للقائد الرئيسي فقط
+            if (SettingsHubSection.FINANCE in sections) {
                 item {
                     SettingsCategoryCard(
                         title = stringResource(id = R.string.settings_finance_title),
@@ -137,8 +142,10 @@ fun SettingsHubScreen(
                         onClick = onNavigateToFinanceSettings
                     )
                 }
+            }
 
-                // 4. إعدادات القائد الرئيسي — للقائد الرئيسي فقط
+            // 4. إعدادات القائد الرئيسي — للقائد الرئيسي فقط
+            if (SettingsHubSection.MAIN_LEADER in sections) {
                 item {
                     SettingsCategoryCard(
                         title = stringResource(id = R.string.settings_main_leader_title),
@@ -156,16 +163,18 @@ fun SettingsHubScreen(
             }
 
             // 5. إعدادات الحساب — متاحة لجميع القادة
-            item {
-                SettingsCategoryCard(
-                    title = stringResource(id = R.string.settings_account_title),
-                    subtitle = stringResource(id = R.string.settings_account_subtitle),
-                    icon = Icons.Default.ManageAccounts,
-                    iconContainerColor = Color(0xFF1565C0).copy(alpha = 0.16f),
-                    iconTint = Color(0xFF1565C0),
-                    testTag = "settings_card_account",
-                    onClick = onNavigateToAccountSettings
-                )
+            if (SettingsHubSection.ACCOUNT in sections) {
+                item {
+                    SettingsCategoryCard(
+                        title = stringResource(id = R.string.settings_account_title),
+                        subtitle = stringResource(id = R.string.settings_account_subtitle),
+                        icon = Icons.Default.ManageAccounts,
+                        iconContainerColor = Color(0xFF1565C0).copy(alpha = 0.16f),
+                        iconTint = Color(0xFF1565C0),
+                        testTag = "settings_card_account",
+                        onClick = onNavigateToAccountSettings
+                    )
+                }
             }
         }
     }

@@ -2,13 +2,17 @@ package com.example
 
 import com.example.data.evaluation.EvaluationFirestoreDataSource
 import com.example.domain.evaluation.ScoutEvaluation
+import com.example.presentation.home.HomeViewModel
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -114,5 +118,111 @@ class EvaluationFirestoreDataSourceTest {
         assertTrue("Expected saveEvaluation to fail when user is not logged in", result.isFailure)
         assertTrue(result.exceptionOrNull() is IllegalStateException)
         verify(evaluationsCollection, never()).document(anyString())
+    }
+
+    @Test
+    fun `mapEvaluationToMap produces exact 11 keys permitted by evaluations create rule`() {
+        val rules = listOf(java.io.File("firestore.rules"), java.io.File("../firestore.rules"))
+            .firstOrNull { it.exists() }
+            ?.readText()
+            ?: error("Could not locate firestore.rules")
+
+        val evalBlockStart = rules.indexOf("match /evaluations/{docId}")
+        assertTrue("match /evaluations/{docId} not found", evalBlockStart >= 0)
+        val createStart = rules.indexOf("allow create:", evalBlockStart)
+        val createEnd = rules.indexOf(";", createStart)
+        val createStatement = rules.substring(createStart, createEnd)
+
+        val keysMatch = Regex("""keys\(\)\.hasOnly\(\[(.*?)\]\)""", RegexOption.DOT_MATCHES_ALL).find(createStatement)
+            ?: error("Could not find keys().hasOnly([...]) in evaluations create rule")
+        val ruleCreateKeys = Regex("'([^']+)'").findAll(keysMatch.groupValues[1]).map { it.groupValues[1] }.toSet()
+
+        assertEquals(11, ruleCreateKeys.size)
+
+        val payloadKeys = dataSource.mapEvaluationToMap(
+            ScoutEvaluation(
+                id = "s1_a1_l1",
+                scoutId = "s1",
+                activityId = "a1",
+                leaderId = "l1",
+                leaderName = "قائد",
+                criteriaScores = mapOf("c1" to 15),
+                penaltyAmount = 0,
+                penaltyReason = null,
+                testedAmount = "جزء عم",
+                unitId = "default",
+                createdAt = 1_750_000_000_000L
+            )
+        ).keys
+
+        assertEquals(ruleCreateKeys, payloadKeys)
+    }
+
+    @Test
+    fun `deleteAllActivityEvaluations fails when unauthenticated without querying`() = runTest {
+        `when`(mockAuth.currentUser).thenReturn(null)
+
+        val result = dataSource.deleteAllActivityEvaluations()
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is IllegalStateException)
+        verify(evaluationsCollection, never()).get()
+        verify(evaluationsCollection, never()).whereEqualTo(anyString(), anyString())
+    }
+
+    @Test
+    fun `deleteAllActivityEvaluations queries only current leaderId and skips TERM_ and other leaders`() = runTest {
+        val currentUid = "leader_1"
+        `when`(mockAuth.currentUser).thenReturn(mockUser)
+        `when`(mockUser.uid).thenReturn(currentUid)
+
+        val ownLegacyDoc = mock(DocumentSnapshot::class.java)
+        val ownLegacyRef = mock(DocumentReference::class.java)
+        `when`(ownLegacyDoc.getString("leaderId")).thenReturn(currentUid)
+        `when`(ownLegacyDoc.getString("activityId")).thenReturn("act_old_1")
+        `when`(ownLegacyDoc.reference).thenReturn(ownLegacyRef)
+
+        val ownTermDoc = mock(DocumentSnapshot::class.java)
+        val ownTermRef = mock(DocumentReference::class.java)
+        `when`(ownTermDoc.getString("leaderId")).thenReturn(currentUid)
+        `when`(ownTermDoc.getString("activityId")).thenReturn("TERM_2025_1")
+        `when`(ownTermDoc.reference).thenReturn(ownTermRef)
+
+        val otherLeaderDoc = mock(DocumentSnapshot::class.java)
+        val otherLeaderRef = mock(DocumentReference::class.java)
+        `when`(otherLeaderDoc.getString("leaderId")).thenReturn("leader_2")
+        `when`(otherLeaderDoc.getString("activityId")).thenReturn("act_old_2")
+        `when`(otherLeaderDoc.reference).thenReturn(otherLeaderRef)
+
+        val filteredQuery = mock(Query::class.java)
+        val querySnapshot = mock(QuerySnapshot::class.java)
+        `when`(evaluationsCollection.whereEqualTo("leaderId", currentUid)).thenReturn(filteredQuery)
+        `when`(filteredQuery.get()).thenReturn(Tasks.forResult(querySnapshot))
+        `when`(querySnapshot.documents).thenReturn(listOf(ownLegacyDoc, ownTermDoc, otherLeaderDoc))
+
+        val batch = mock(WriteBatch::class.java)
+        `when`(mockFirestore.batch()).thenReturn(batch)
+        `when`(batch.delete(ownLegacyRef)).thenReturn(batch)
+        `when`(batch.commit()).thenReturn(Tasks.forResult(null))
+
+        val result = dataSource.deleteAllActivityEvaluations()
+
+        assertTrue(result.isSuccess)
+        verify(evaluationsCollection, never()).get()
+        verify(evaluationsCollection).whereEqualTo("leaderId", currentUid)
+        verify(batch).delete(ownLegacyRef)
+        verify(batch, never()).delete(ownTermRef)
+        verify(batch, never()).delete(otherLeaderRef)
+        verify(batch).commit()
+    }
+
+    @Test
+    fun `legacy evaluations cleanup flag key includes account uid`() {
+        val keyA = HomeViewModel.legacyEvaluationsCleanupKey("uid_alpha")
+        val keyB = HomeViewModel.legacyEvaluationsCleanupKey("uid_beta")
+
+        assertEquals("${HomeViewModel.KEY_HAS_DELETED_LEGACY_EVALS}:uid_alpha", keyA)
+        assertEquals("${HomeViewModel.KEY_HAS_DELETED_LEGACY_EVALS}:uid_beta", keyB)
+        assertTrue(keyA != keyB)
     }
 }

@@ -160,10 +160,10 @@ service cloud.firestore {
         && request.resource.data.scoutId is string 
         && request.resource.data.activityId is string;
         
-      allow update: if isApprovedLeader() 
+      allow update: if isApprovedLeader()
         && resource.data.leaderId == request.auth.uid
         && request.resource.data.leaderId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['criteriaScores', 'penaltyAmount', 'penaltyReason', 'testedAmount', 'createdAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['criteriaScores', 'penaltyAmount', 'penaltyReason', 'testedAmount', 'createdAt', 'leaderName', 'unitId', 'id']);
         
       allow delete: if isApprovedLeader() && resource.data.leaderId == request.auth.uid;
     }

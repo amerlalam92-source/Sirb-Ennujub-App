@@ -56,4 +56,10 @@ interface AuthRepository {
      * has been inactive for over 7 days.
      */
     suspend fun checkAndExecuteAutoSuccession(): Result<Boolean> = Result.success(false)
+
+    /**
+     * Verifies that the device wall clock is consistent with Firestore server time rules
+     * before enforcing time-sensitive financial locks.
+     */
+    suspend fun verifyDeviceClock(): Result<Unit> = Result.success(Unit)
 }

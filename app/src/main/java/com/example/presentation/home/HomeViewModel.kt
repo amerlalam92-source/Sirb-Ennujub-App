@@ -88,16 +88,19 @@ class HomeViewModel(
         try {
             val appContext = context?.applicationContext ?: return
             val repo = evaluationRepository ?: return
-            if (authRepository.currentUser == null) return
+            val user = authRepository.currentUser ?: return
+            val uid = user.uid
+            if (uid.isBlank()) return
+            val flagKey = legacyEvaluationsCleanupKey(uid)
 
             val prefs = appContext.getSharedPreferences(PREFS_MIGRATIONS, Context.MODE_PRIVATE)
-            if (prefs.getBoolean(KEY_HAS_DELETED_LEGACY_EVALS, false)) return
+            if (prefs.getBoolean(flagKey, false)) return
 
             viewModelScope.launch {
                 try {
                     val result = repo.deleteAllActivityEvaluations()
                     if (result.isSuccess) {
-                        prefs.edit().putBoolean(KEY_HAS_DELETED_LEGACY_EVALS, true).apply()
+                        prefs.edit().putBoolean(flagKey, true).apply()
                         Log.i("HomeViewModel", "One-time cleanup of legacy activity evaluations succeeded")
                     } else {
                         Log.w(
@@ -257,8 +260,10 @@ class HomeViewModel(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val PREFS_MIGRATIONS = "scout_app_migrations"
         const val KEY_HAS_DELETED_LEGACY_EVALS = "has_deleted_legacy_evals"
+
+        fun legacyEvaluationsCleanupKey(uid: String): String = "$KEY_HAS_DELETED_LEGACY_EVALS:$uid"
     }
 }

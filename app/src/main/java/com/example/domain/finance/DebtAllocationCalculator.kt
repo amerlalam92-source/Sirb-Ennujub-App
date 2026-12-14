@@ -1,12 +1,29 @@
 package com.example.domain.finance
 
 /**
+ * تفصيل فروق التراجع الدقيق عند تعذر استرجاع كامل المبلغ المطلوب من اشتراك محدد
+ */
+data class RollbackMismatch(
+    val activityId: String,
+    val requestedAmount: Int,
+    val appliedAmount: Int,
+    val reason: Reason
+) {
+    enum class Reason {
+        SUBSCRIPTION_MISSING,
+        NOTHING_PAID,
+        PAID_LESS_THAN_REQUESTED
+    }
+}
+
+/**
  * نتيجة توزيع مبلغ السداد أو التراجع على اشتراكات الشبل
  */
 data class DebtAllocationResult(
     val updatedSubscriptions: List<FinanceSubscription>,
     val totalApplied: Int,
-    val unallocatedAmount: Int
+    val unallocatedAmount: Int,
+    val mismatches: List<RollbackMismatch> = emptyList()
 )
 
 /**
@@ -141,27 +158,59 @@ object DebtAllocationCalculator {
         excludeActivityId: String? = null,
         now: Long = System.currentTimeMillis()
     ): DebtAllocationResult {
-        if (allocationBreakdown.isEmpty() || subscriptions.isEmpty()) {
+        if (allocationBreakdown.isEmpty()) {
             return DebtAllocationResult(
                 updatedSubscriptions = emptyList(),
                 totalApplied = 0,
-                unallocatedAmount = 0
+                unallocatedAmount = 0,
+                mismatches = emptyList()
             )
         }
 
         val subsByActivityId = subscriptions.associateBy { it.activityId }
         val updated = mutableListOf<FinanceSubscription>()
+        val mismatches = mutableListOf<RollbackMismatch>()
         var totalApplied = 0
         var unallocated = 0
 
         for ((targetActivityId, targetAmount) in allocationBreakdown) {
             if (targetActivityId.isBlank() || targetAmount <= 0 || targetActivityId == excludeActivityId) continue
             val sub = subsByActivityId[targetActivityId]
-            if (sub == null || sub.paidAmount <= 0) {
+            if (sub == null) {
+                mismatches.add(
+                    RollbackMismatch(
+                        activityId = targetActivityId,
+                        requestedAmount = targetAmount,
+                        appliedAmount = 0,
+                        reason = RollbackMismatch.Reason.SUBSCRIPTION_MISSING
+                    )
+                )
+                unallocated += targetAmount
+                continue
+            }
+            if (sub.paidAmount <= 0) {
+                mismatches.add(
+                    RollbackMismatch(
+                        activityId = targetActivityId,
+                        requestedAmount = targetAmount,
+                        appliedAmount = 0,
+                        reason = RollbackMismatch.Reason.NOTHING_PAID
+                    )
+                )
                 unallocated += targetAmount
                 continue
             }
             val toRollback = minOf(sub.paidAmount, targetAmount)
+            if (toRollback < targetAmount) {
+                mismatches.add(
+                    RollbackMismatch(
+                        activityId = targetActivityId,
+                        requestedAmount = targetAmount,
+                        appliedAmount = toRollback,
+                        reason = RollbackMismatch.Reason.PAID_LESS_THAN_REQUESTED
+                    )
+                )
+            }
             val newPaid = (sub.paidAmount - toRollback).coerceAtLeast(0)
             val newDebt = (sub.requiredAmount - newPaid).coerceAtLeast(0)
 
@@ -180,7 +229,8 @@ object DebtAllocationCalculator {
         return DebtAllocationResult(
             updatedSubscriptions = updated,
             totalApplied = totalApplied,
-            unallocatedAmount = unallocated
+            unallocatedAmount = unallocated,
+            mismatches = mismatches
         )
     }
 }

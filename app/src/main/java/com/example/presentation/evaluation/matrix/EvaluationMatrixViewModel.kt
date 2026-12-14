@@ -20,6 +20,7 @@ import com.example.domain.progress.ScoutBadge
 import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutRepository
 import com.example.domain.settings.SettingsRepository
+import com.example.domain.common.ScoutSorter
 import com.example.presentation.common.UserErrorMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,7 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import java.text.Collator
 import java.util.Locale
 
 /**
@@ -139,10 +139,6 @@ class EvaluationMatrixViewModel(
         baseDataFlow,
         progressBonusFlow
     ) { baseData, progressData ->
-        val collator = Collator.getInstance(Locale("ar", "DZ")).apply {
-            strength = Collator.PRIMARY
-        }
-
         val unrankedRows = baseData.activeScouts.map { scout ->
             calculateScoutMatrixRow(
                 scout = scout,
@@ -164,11 +160,11 @@ class EvaluationMatrixViewModel(
             when {
                 aScore != null && bScore != null -> {
                     val scoreDiff = bScore.compareTo(aScore)
-                    if (scoreDiff != 0) scoreDiff else collator.compare(a.scoutName, b.scoutName)
+                    if (scoreDiff != 0) scoreDiff else ScoutSorter.compareNames(a.scoutName, b.scoutName)
                 }
                 aScore != null && bScore == null -> -1
                 aScore == null && bScore != null -> 1
-                else -> collator.compare(a.scoutName, b.scoutName)
+                else -> ScoutSorter.compareNames(a.scoutName, b.scoutName)
             }
         }.mapIndexed { index, row ->
             row.copy(rank = index + 1)

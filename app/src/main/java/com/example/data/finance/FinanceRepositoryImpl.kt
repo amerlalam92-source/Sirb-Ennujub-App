@@ -10,6 +10,7 @@ import com.example.data.firestore.safeNullableString
 import com.example.data.firestore.safeString
 import com.example.data.log.ActivityLogDataSource
 import com.example.data.scout.ScoutFirestoreDataSource
+import com.example.domain.activity.ActivityDeletionGuard
 import com.example.domain.auth.AuthRepository
 import com.example.domain.common.ScoutSorter
 import com.example.domain.finance.DebtAllocationCalculator
@@ -67,14 +68,14 @@ class FinanceRepositoryImpl(
 ) : FinanceRepository {
 
     companion object {
-        internal const val SEVEN_DAYS_MILLIS = 604_800_000L
+        internal const val SEVEN_DAYS_MILLIS = ActivityDeletionGuard.SEVEN_DAYS_MILLIS
         internal const val MESSAGE_FINANCIAL_EDIT_LOCKED =
             "لا يمكن تعديل التحصيلات المالية لنشاط مضى عليه أكثر من أسبوع."
 
         internal fun isFinancialEditLocked(
             activityDate: Long,
             now: Long = System.currentTimeMillis()
-        ): Boolean = activityDate > 0L && activityDate < now - SEVEN_DAYS_MILLIS
+        ): Boolean = ActivityDeletionGuard.isLocked(activityDate, now)
 
         internal fun resolveAuditTransactionId(
             requestedId: String,
@@ -1314,6 +1315,7 @@ class FinanceRepositoryImpl(
         }
     }
 
+    @Deprecated("Use DebtPaymentRollbackExecutor for atomic single-transaction debt rollback + isRolledBack marking")
     override suspend fun rollbackExactScoutDebts(
         scoutId: String,
         allocationBreakdown: Map<String, Int>,
@@ -1579,6 +1581,35 @@ class FinanceRepositoryImpl(
                     Log.w("FinanceRepo", "Error logging atomic reversal subs: ${e.message}", e)
                 }
             }
+            val mismatches = debtAllocation?.mismatches.orEmpty()
+            if (mismatches.isNotEmpty()) {
+                val mismatchTotal = mismatches.sumOf { (it.requestedAmount - it.appliedAmount).coerceAtLeast(0) }
+                Log.w(
+                    "FinanceRepo",
+                    "Rollback mismatches in reversePaymentTransactionAtomically(${transaction.id}): count=${mismatches.size}, total=$mismatchTotal, details=$mismatches"
+                )
+                try {
+                    activityLogDataSource.logActivity(
+                        userId = currentUser?.uid ?: "",
+                        userName = currentUser?.displayName ?: "قائد كشفي",
+                        action = "update",
+                        targetType = "finance_subscription",
+                        targetId = transaction.id,
+                        targetName = "فروق في التراجع عن تسديد الديون",
+                        details = "تعذر استرجاع $mismatchTotal دج عبر ${mismatches.size} اشتراك(ات) عند التراجع عن المعاملة ${transaction.id}",
+                        meta = mapOf(
+                            "transactionId" to transaction.id,
+                            "mismatchCount" to mismatches.size,
+                            "rollbackMismatchTotal" to mismatchTotal
+                        ),
+                        unitId = effectiveUnitId
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("FinanceRepo", "Error logging rollback mismatches for ${transaction.id}: ${e.message}", e)
+                }
+            }
             if (creditDelta < 0 && scoutId.isNotBlank()) {
                 try {
                     activityLogDataSource.logActivity(
@@ -1827,6 +1858,7 @@ class FinanceRepositoryImpl(
             return Result.failure(UserFacingException("معرف الاشتراك مفقود"))
         }
         return try {
+            authRepository.verifyDeviceClock().getOrElse { return Result.failure(it) }
             val currentUser = authRepository.currentUser
             val fallbackLeaderUnitId = authRepository.getCurrentLeader()?.unitId
             val docRef = firestore.collection(FinanceFirestoreDataSource.COLLECTION_SUBSCRIPTIONS).document(subscriptionId)
@@ -1919,6 +1951,7 @@ class FinanceRepositoryImpl(
             return Result.failure(UserFacingException("معرف الاشتراك مفقود"))
         }
         return try {
+            authRepository.verifyDeviceClock().getOrElse { return Result.failure(it) }
             val currentUser = authRepository.currentUser
             val fallbackLeaderUnitId = authRepository.getCurrentLeader()?.unitId
             val docRef = firestore.collection(FinanceFirestoreDataSource.COLLECTION_SUBSCRIPTIONS).document(subscriptionId)
@@ -2064,28 +2097,42 @@ class FinanceRepositoryImpl(
     override fun observeScoutDebts(): Flow<List<ScoutDebt>> {
         return combine(
             dataSource.observeAllSubscriptions(),
-            observeActiveScoutIds()
-        ) { subscriptions, activeScoutIds ->
+            scoutDataSource.observeScouts(),
+            observeValidActivityIds(unitId = null)
+        ) { subscriptions, scouts, validActivityIds ->
+            val activeScouts = scouts.filter { it.isActive }
+            val activeScoutIds = activeScouts.map { it.id }.toSet()
+            val scoutsMap = activeScouts.associateBy { it.id }
+
             val validSubs = subscriptions.filter {
-                it.activityId.isNotBlank() && it.scoutId in activeScoutIds
+                it.activityId.isNotBlank() &&
+                    it.scoutId in activeScoutIds &&
+                    it.activityId in validActivityIds
             }
             val scoutIds = validSubs.map { it.scoutId }.distinct()
-            scoutIds.map { scoutId ->
+            scoutIds.mapNotNull { scoutId ->
                 val subsForScout = validSubs.filter { it.scoutId == scoutId }
                 val fullName = subsForScout.firstOrNull()?.scoutFullName ?: ""
                 val totalReq = subsForScout.sumOf { it.requiredAmount }
                 val totalPaid = subsForScout.sumOf { it.paidAmount }
                 val totalDebt = subsForScout.sumOf { it.debtAmount }
                 val unpaidCount = subsForScout.count { it.debtAmount > 0 }
-                ScoutDebt(
-                    scoutId = scoutId,
-                    scoutFullName = fullName,
-                    totalRequired = totalReq,
-                    totalPaid = totalPaid,
-                    totalDebt = totalDebt,
-                    unpaidActivitiesCount = unpaidCount
-                )
-            }.sortedWith { a, b ->
+                val scout = scoutsMap[scoutId]
+                val creditBalance = scout?.creditBalance ?: 0
+                val netDebt = (totalDebt - creditBalance).coerceAtLeast(0)
+                if (netDebt <= 0) {
+                    null
+                } else {
+                    ScoutDebt(
+                        scoutId = scoutId,
+                        scoutFullName = fullName,
+                        totalRequired = totalReq,
+                        totalPaid = totalPaid,
+                        totalDebt = netDebt,
+                        unpaidActivitiesCount = unpaidCount
+                    )
+                }
+            }.filter { it.totalDebt > 0 }.sortedWith { a, b ->
                 val debtDiff = b.totalDebt.compareTo(a.totalDebt)
                 if (debtDiff != 0) debtDiff else ScoutSorter.compareNames(a.scoutFullName, b.scoutFullName)
             }
@@ -2419,6 +2466,9 @@ class FinanceRepositoryImpl(
                 .mapNotNull { dataSource.mapDocumentToSubscription(it)?.activityDate?.takeIf { d -> d > 0L } }
                 .minOrNull() ?: 0L
             val effectiveActivityDate = activityStartDate.takeIf { it > 0L } ?: subActivityDate
+            if (effectiveActivityDate > 0L) {
+                authRepository.verifyDeviceClock().getOrElse { return Result.failure(it) }
+            }
             if (isFinancialEditLocked(effectiveActivityDate)) {
                 return Result.failure(UserFacingException(MESSAGE_FINANCIAL_EDIT_LOCKED))
             }

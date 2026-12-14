@@ -10,6 +10,8 @@ import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityRepository
 import com.example.domain.activity.ActivityStatus
 import com.example.domain.activity.ActivityType
+import com.example.domain.activity.DeleteActivityOptions
+import com.example.domain.activity.LegacyDebtPaymentsException
 import com.example.domain.activity.usecases.AddActivityUseCase
 import com.example.domain.activity.usecases.CancelActivityUseCase
 import com.example.domain.activity.usecases.DeleteActivityUseCase
@@ -93,6 +95,15 @@ class ActivityViewModel(
 
     private val _actionError = MutableStateFlow<String?>(null)
     val actionError: StateFlow<String?> = _actionError.asStateFlow()
+
+    data class LegacyOverridePrompt(
+        val activityId: String,
+        val legacyCount: Int,
+        val legacyTotalAmount: Int
+    )
+
+    private val _legacyOverridePrompt = MutableStateFlow<LegacyOverridePrompt?>(null)
+    val legacyOverridePrompt: StateFlow<LegacyOverridePrompt?> = _legacyOverridePrompt.asStateFlow()
 
     fun dismissActionError() {
         _actionError.value = null
@@ -827,11 +838,52 @@ class ActivityViewModel(
             }
             _isDeleting.value = true
             try {
-                val result = deleteActivityUseCase(id)
+                val result = deleteActivityUseCase(id, DeleteActivityOptions(allowLegacyOverride = false))
                 if (result.isSuccess) {
+                    _legacyOverridePrompt.value = null
                     _detailUiState.value = ActivityDetailUiState.Deleted
                     onComplete()
                 } else {
+                    val err = result.exceptionOrNull()
+                    if (err is LegacyDebtPaymentsException) {
+                        _legacyOverridePrompt.value = LegacyOverridePrompt(
+                            activityId = id,
+                            legacyCount = err.legacyCount,
+                            legacyTotalAmount = err.legacyTotalAmount
+                        )
+                    } else {
+                        _actionError.value = UserErrorMapper.toArabic(
+                            err,
+                            "تعذر حذف النشاط"
+                        )
+                    }
+                }
+            } finally {
+                _isDeleting.value = false
+            }
+        }
+    }
+
+    fun confirmLegacyOverrideDelete(onComplete: () -> Unit = {}) {
+        val prompt = _legacyOverridePrompt.value ?: return
+        viewModelScope.launchGuarded(inFlightGuard, key = "deleteActivity:${prompt.activityId}") {
+            if (authRepository != null && authRepository.getCurrentLeader()?.isMainLeader != true) {
+                _legacyOverridePrompt.value = null
+                _actionError.value = "حذف الأنشطة متاح للقائد الرئيسي فقط"
+                return@launchGuarded
+            }
+            _isDeleting.value = true
+            try {
+                val result = deleteActivityUseCase(
+                    prompt.activityId,
+                    DeleteActivityOptions(allowLegacyOverride = true)
+                )
+                if (result.isSuccess) {
+                    _legacyOverridePrompt.value = null
+                    _detailUiState.value = ActivityDetailUiState.Deleted
+                    onComplete()
+                } else {
+                    _legacyOverridePrompt.value = null
                     _actionError.value = UserErrorMapper.toArabic(
                         result.exceptionOrNull(),
                         "تعذر حذف النشاط"
@@ -841,6 +893,11 @@ class ActivityViewModel(
                 _isDeleting.value = false
             }
         }
+    }
+
+    fun dismissLegacyOverridePrompt() {
+        if (_isDeleting.value) return
+        _legacyOverridePrompt.value = null
     }
 
     /**

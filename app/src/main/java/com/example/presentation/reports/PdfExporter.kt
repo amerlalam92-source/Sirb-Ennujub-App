@@ -4097,7 +4097,8 @@ object PdfExporter {
         val headerHeight = maxOf(30f, maxHeaderLines * headerLineStep + 10f)
 
         val nameLineStep = 11.5f
-        val preparedRows = scoutPointsList.mapIndexed { idx, item ->
+        val sortedList = scoutPointsList.sortedWith { a, b -> ScoutSorter.compareNames(a.scoutName, b.scoutName) }
+        val preparedRows = sortedList.mapIndexed { idx, item ->
             val nameLines = wrapText(item.scoutName, namePaint, nameWidth - 10f)
                 .ifEmpty { listOf(item.scoutName) }
             val nameBlockHeight = nameLines.size * nameLineStep + 10f
@@ -4174,7 +4175,7 @@ object PdfExporter {
 
             val sdf = AppTimeZone.newDateFormat("dd/MM/yyyy", com.example.presentation.common.AppLocale.AR_DZ)
             val termPart = if (!termLabel.isNullOrBlank()) "$termLabel | " else ""
-            val subInfo = "${termPart}تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${scoutPointsList.size}"
+            val subInfo = "${termPart}تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${sortedList.size}"
             val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.GRAY
                 textSize = 8.5f
@@ -5206,8 +5207,9 @@ object PdfExporter {
 
         val rowsPerPage = 16
         val maxLeadersPerPage = 5
+        val sortedScoutNames = scoutNames.sortedWith { a, b -> ScoutSorter.compareNames(a, b) }
         val leaderChunks = if (leaderNames.isNotEmpty()) leaderNames.chunked(maxLeadersPerPage) else listOf(emptyList())
-        val scoutChunks = if (scoutNames.isNotEmpty()) scoutNames.chunked(rowsPerPage) else listOf(emptyList())
+        val scoutChunks = if (sortedScoutNames.isNotEmpty()) sortedScoutNames.chunked(rowsPerPage) else listOf(emptyList())
         val totalPages = maxOf(1, leaderChunks.size * scoutChunks.size)
 
         val colNameWidth = 154f
@@ -5230,7 +5232,7 @@ object PdfExporter {
                 val page = pdfDocument.startPage(pageInfo)
                 val canvas = page.canvas
 
-                val subInfo = "تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${scoutNames.size} | إجمالي القادة المقيّمين: $evaluatedLeadersCount"
+                val subInfo = "تاريخ التقرير: ${sdf.format(Date())} | إجمالي ${terms.scoutPluralDefinite}: ${sortedScoutNames.size} | إجمالي القادة المقيّمين: $evaluatedLeadersCount"
                 drawScoutPdfHeader(canvas, pageWidth, "تقرير تقييم القادة", subInfo, cairoFont, cairoBold, context, isLandscape = true, terms = terms)
 
                 val tableTop = 86f
@@ -5611,7 +5613,10 @@ object PdfExporter {
         val contentTopY = 104f
         val contentBottomY = 790f
 
-        val validPayments = scoutPayments.filter { it.totalPaid > 0 }
+        val validPayments = scoutPayments.filter { it.totalPaid > 0 }.sortedWith { a, b ->
+            val paidDiff = b.totalPaid.compareTo(a.totalPaid)
+            if (paidDiff != 0) paidDiff else ScoutSorter.compareNames(a.scoutName, b.scoutName)
+        }
         val expenseTxs = expenses.filter { it.type == FinanceTransactionType.EXPENSE }
 
         val subsIncome = validPayments.sumOf { it.subPaid }

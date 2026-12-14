@@ -238,10 +238,16 @@ class EvaluationFirestoreDataSource(
 
     suspend fun deleteAllActivityEvaluations(): Result<Unit> {
         return try {
-            val snapshot = evaluationsCollection.get().await()
+            val currentUid = firebaseAuth.currentUser?.uid
+                ?: return Result.failure(IllegalStateException("User not logged in"))
+            val snapshot = evaluationsCollection
+                .whereEqualTo("leaderId", currentUid)
+                .get()
+                .await()
             val docsToDelete = snapshot.documents.filter { doc ->
                 val activityId = doc.getString("activityId") ?: ""
-                !activityId.startsWith("TERM_")
+                val leaderId = doc.getString("leaderId") ?: ""
+                leaderId == currentUid && !activityId.startsWith("TERM_")
             }
             docsToDelete.chunked(400).forEach { chunk ->
                 val batch = firestore.batch()
@@ -376,7 +382,7 @@ class EvaluationFirestoreDataSource(
         }
     }
 
-    private fun mapEvaluationToMap(evaluation: ScoutEvaluation): Map<String, Any?> {
+    internal fun mapEvaluationToMap(evaluation: ScoutEvaluation): Map<String, Any?> {
         return hashMapOf(
             "id" to evaluation.id,
             "scoutId" to evaluation.scoutId,
