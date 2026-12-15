@@ -93,6 +93,60 @@ class AttendanceViewModel(
             val creditBefore = (creditBalance.coerceAtLeast(0) - advancePaidInCurrentActivity).coerceAtLeast(0)
             return (totalReq - totalPaidBefore - creditBefore).coerceAtLeast(0)
         }
+
+        internal fun computePaidByScoutForActivity(
+            activityId: String,
+            subscriptions: List<FinanceSubscription>,
+            transactions: List<FinanceTransaction>
+        ): Map<String, Int> {
+            val subPaidByScout = subscriptions
+                .filter { it.activityId == activityId }
+                .associate { it.scoutId to it.paidAmount }
+            val txsByScout = transactions
+                .filter { it.relatedActivityId == activityId && !it.isRolledBack && !it.scoutId.isNullOrBlank() }
+                .groupBy { it.scoutId.orEmpty() }
+            val allScoutIds = (subPaidByScout.keys + txsByScout.keys).distinct()
+            return allScoutIds.associateWith { scoutId ->
+                val subPaid = subPaidByScout[scoutId] ?: 0
+                val scoutTxs = txsByScout[scoutId].orEmpty()
+                val debtPaid = scoutTxs
+                    .filter { it.type == FinanceTransactionType.DEBT_PAYMENT }
+                    .sumOf { it.amount }
+                val advancePaid = scoutTxs
+                    .filter { it.type == FinanceTransactionType.ADVANCE_PAYMENT }
+                    .sumOf { it.amount }
+                subPaid + debtPaid + advancePaid
+            }
+        }
+
+        internal fun computePreActivityDebtByScout(
+            activityId: String,
+            scouts: List<Scout>,
+            subscriptions: List<FinanceSubscription>,
+            transactions: List<FinanceTransaction>
+        ): Map<String, Int> {
+            val prevSubsByScout = subscriptions
+                .filter { it.activityId != activityId }
+                .groupBy { it.scoutId }
+            val activityTxsByScout = transactions
+                .filter { it.relatedActivityId == activityId && !it.isRolledBack }
+                .groupBy { it.scoutId }
+            return scouts.associate { scout ->
+                val scoutTxs = activityTxsByScout[scout.id].orEmpty()
+                val debtPaid = scoutTxs
+                    .filter { it.type == FinanceTransactionType.DEBT_PAYMENT }
+                    .sumOf { it.amount }
+                val advancePaid = scoutTxs
+                    .filter { it.type == FinanceTransactionType.ADVANCE_PAYMENT }
+                    .sumOf { it.amount }
+                scout.id to computePreviousNetDebt(
+                    previousSubscriptions = prevSubsByScout[scout.id].orEmpty(),
+                    creditBalance = scout.creditBalance,
+                    debtPaidInCurrentActivity = debtPaid,
+                    advancePaidInCurrentActivity = advancePaid
+                )
+            }
+        }
     }
 
     private val arabicCollator = Collator.getInstance(com.example.presentation.common.AppLocale.AR_DZ).apply {
@@ -108,9 +162,10 @@ class AttendanceViewModel(
             act.status != com.example.domain.activity.ActivityStatus.CANCELLED.key
         }.sortedByDescending { it.startDate }
 
+        val recordedIds = eligible.filter { it.hasAttendanceRecorded }.map { it.id }.toSet()
         AttendancePickerUiState.Success(
             activities = eligible,
-            recordedActivityIds = emptySet()
+            recordedActivityIds = recordedIds
         )
     }.stateIn(
         scope = viewModelScope,
@@ -986,10 +1041,6 @@ class AttendanceViewModel(
                         emptyList()
                     }
 
-                    val prevSubsByScout = allSubscriptions
-                        .filter { it.activityId != activity.id }
-                        .groupBy { it.scoutId }
-
                     val activitySubByScout = allSubscriptions
                         .filter { it.activityId == activity.id }
                         .associateBy { it.scoutId }
@@ -997,6 +1048,9 @@ class AttendanceViewModel(
                     val activityTxsByScout = allTransactions
                         .filter { it.relatedActivityId == activity.id && !it.isRolledBack }
                         .groupBy { it.scoutId }
+
+                    val paidByScoutMap = computePaidByScoutForActivity(activity.id, allSubscriptions, allTransactions)
+                    val preActivityDebtMap = computePreActivityDebtByScout(activity.id, sortedScouts, allSubscriptions, allTransactions)
 
                     for (scout in sortedScouts) {
                         val existingStatus = existingMap[scout.id]
@@ -1021,13 +1075,8 @@ class AttendanceViewModel(
                             scoutsWithReversibleTxs.add(key)
                         }
 
-                        val totalPaid = subPaid + debtPaid + advancePaid
-                        val prevDebt = computePreviousNetDebt(
-                            previousSubscriptions = prevSubsByScout[scout.id].orEmpty(),
-                            creditBalance = scout.creditBalance,
-                            debtPaidInCurrentActivity = debtPaid,
-                            advancePaidInCurrentActivity = advancePaid
-                        )
+                        val totalPaid = paidByScoutMap[scout.id] ?: (subPaid + debtPaid + advancePaid)
+                        val prevDebt = preActivityDebtMap[scout.id] ?: 0
 
                         if (existingSub != null && existingStatus != null) {
                             persistedFinanceSignature[key] = FinanceSnapshot(
@@ -2032,38 +2081,93 @@ class AttendanceViewModel(
         onFinish = { onSuccess() }
     )
 
+    internal data class AttendanceFormExportData(
+        val debtsMap: Map<String, Int>,
+        val attendanceByScout: Map<String, AttendanceStatus>,
+        val paidByScout: Map<String, Int>,
+        val preActivityDebtByScout: Map<String, Int>
+    )
+
+    internal suspend fun prepareAttendanceFormExportData(
+        activity: Activity,
+        sortedScouts: List<Scout>
+    ): AttendanceFormExportData {
+        val attendanceRecords = try {
+            getAttendanceForActivityUseCase(activity.id).first()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val attendanceByScout = attendanceRecords.associate { it.scoutId to it.attendanceStatus }
+
+        if (attendanceByScout.isEmpty()) {
+            val debtsMap = try {
+                financeRepository?.observeScoutDebts()?.first()
+                    ?.associate { it.scoutId to it.totalDebt }
+                    ?: emptyMap()
+            } catch (_: Exception) {
+                emptyMap()
+            }
+            return AttendanceFormExportData(
+                debtsMap = debtsMap,
+                attendanceByScout = emptyMap(),
+                paidByScout = emptyMap(),
+                preActivityDebtByScout = emptyMap()
+            )
+        }
+
+        val allSubscriptions = try {
+            financeRepository?.observeAllSubscriptions()?.first() ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val allTransactions = try {
+            financeRepository?.observeAllTransactions()?.first() ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val paidByScout = computePaidByScoutForActivity(activity.id, allSubscriptions, allTransactions)
+        val preActivityDebtByScout = computePreActivityDebtByScout(
+            activityId = activity.id,
+            scouts = sortedScouts,
+            subscriptions = allSubscriptions,
+            transactions = allTransactions
+        )
+        return AttendanceFormExportData(
+            debtsMap = emptyMap(),
+            attendanceByScout = attendanceByScout,
+            paidByScout = paidByScout,
+            preActivityDebtByScout = preActivityDebtByScout
+        )
+    }
+
     /**
-     * تصدير استمارة تسجيل الحضور القابلة للطباعة (صفحة واحدة A4 عمودي) ومشاركتها
+     * تصدير استمارة تسجيل الحضور (فارغة للطباعة اليدوية أو مملوءة بعد تسجيل الحضور) ومشاركتها
      */
     fun exportAttendanceFormPdf(
         activity: Activity,
         context: Context,
         terms: CustomTerms = CustomTerms()
-    ) {
-        viewModelScope.launch {
+    ): Job {
+        return viewModelScope.launch {
             try {
                 val activeScouts = scoutRepository.observeScouts().first().filter { it.isActive }
                 val sortedScouts = com.example.domain.common.ScoutSorter.sortScouts(activeScouts)
-
-                val debtsMap = try {
-                    financeRepository?.observeScoutDebts()?.first()
-                        ?.associate { it.scoutId to it.totalDebt }
-                        ?: emptyMap()
-                } catch (_: Exception) {
-                    emptyMap()
-                }
+                val exportData = prepareAttendanceFormExportData(activity, sortedScouts)
 
                 val cleanLeaders = activity.responsibleNamesList.filter { it.isNotBlank() }
                 val file = withContext(Dispatchers.IO) {
                     PdfExporter.exportAttendanceFormPdf(
                         activityTitle = activity.title,
                         scouts = sortedScouts,
-                        debtsMap = debtsMap,
+                        debtsMap = exportData.debtsMap,
                         context = context,
                         leaderNames = cleanLeaders.joinToString("، "),
                         leaderNamesList = cleanLeaders,
                         activityDateMillis = activity.startDate,
-                        terms = terms
+                        terms = terms,
+                        attendanceByScout = exportData.attendanceByScout,
+                        paidByScout = exportData.paidByScout,
+                        preActivityDebtByScout = exportData.preActivityDebtByScout
                     )
                 }
                 PdfExporter.shareAttendanceFormPdf(
@@ -2078,7 +2182,7 @@ class AttendanceViewModel(
                     context,
                     context.getString(com.example.R.string.attendance_print_form_error),
                     android.widget.Toast.LENGTH_SHORT
-                ).show()
+                )?.show()
             }
         }
     }

@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.Base64
@@ -6276,9 +6277,19 @@ object PdfExporter {
         leaderNames: String = "",
         activityDateMillis: Long? = null,
         terms: CustomTerms = currentTerms ?: CustomTerms(),
-        leaderNamesList: List<String> = emptyList()
+        leaderNamesList: List<String> = emptyList(),
+        attendanceByScout: Map<String, AttendanceStatus> = emptyMap(),
+        paidByScout: Map<String, Int> = emptyMap(),
+        preActivityDebtByScout: Map<String, Int> = emptyMap()
     ): File {
         val sortedScouts = ScoutSorter.sortScouts(scouts)
+        val summary = AttendanceFormFillPlanner.computeSummary(
+            scouts = sortedScouts,
+            attendanceByScout = attendanceByScout,
+            paidByScout = paidByScout
+        )
+        val isFilled = summary.isFilled
+        val formattedDate = AttendanceFormFillPlanner.formatActivityDate(activityDateMillis)
         val pdfDocument = PdfDocument()
         val cairoFont = getCairoTypeface(context) ?: Typeface.DEFAULT
         val cairoBold = getBoldCairoTypeface(cairoFont) ?: Typeface.DEFAULT_BOLD
@@ -6346,7 +6357,16 @@ object PdfExporter {
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText("استمارة تسجيل الحضور", 297.5f, 95f, centerTitlePaint)
-        canvas.drawText(truncateText("النشاط: $activityTitle", 535f, centerActivityPaint), 297.5f, 115f, centerActivityPaint)
+        canvas.drawText(truncateText("النشاط: $activityTitle", 535f, centerActivityPaint), 297.5f, 113f, centerActivityPaint)
+        if (formattedDate.isNotEmpty()) {
+            val dateSubtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.DKGRAY
+                textSize = 8.5f
+                typeface = cairoFont
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("التاريخ: $formattedDate", 297.5f, 126.5f, dateSubtitlePaint)
+        }
 
         // الجانب الأيسر (محاذاة RTL لليمين عند x = 160)
         val leftHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -6382,9 +6402,9 @@ object PdfExporter {
             }
         }
 
-        // 2. أبعاد الجدول بدءاً من startY = 130 (عرض الجدول = 555pt من x = 20 إلى x = 575)
-        val startY = 130f
-        val availableHeight = pageHeight - startY - 40f // 672f
+        // 2. أبعاد الجدول بدءاً من startY = 130/133 (عرض الجدول = 555pt من x = 20 إلى x = 575)
+        val startY = if (formattedDate.isNotEmpty()) 133f else 130f
+        val availableHeight = pageHeight - startY - 40f // 669f أو 672f
         val headerHeight = 40f
         val availableDataHeight = (availableHeight - headerHeight).coerceAtLeast(24f)
         val rowHeight = (availableDataHeight / (maxOf(1, sortedScouts.size) + 1).toFloat()).coerceAtMost(24f)
@@ -6543,13 +6563,21 @@ object PdfExporter {
                 val safeName = truncateText(fullName, colNameWidth - 10f, namePaint)
                 canvas.drawText(safeName, colSerialLeft - 6f, textY, namePaint)
 
-                // 3) الدين السابق
-                val prevDebt = debtsMap[scout.id] ?: 0
-                val debtStr = if (prevDebt > 0) "$prevDebt" else "-"
-                debtPaint.typeface = if (prevDebt > 0) cairoBold else cairoFont
-                canvas.drawText(debtStr, colDebtLeft + colDebtWidth / 2f, textY, debtPaint)
+                val rowDisplay = AttendanceFormFillPlanner.buildRowDisplay(
+                    scoutId = scout.id,
+                    isFilled = isFilled,
+                    attendanceByScout = attendanceByScout,
+                    paidByScout = paidByScout,
+                    preActivityDebtByScout = preActivityDebtByScout,
+                    remainingDebtsMap = debtsMap
+                )
 
-                // 4) حالة الحضور: 5 مربعات اختيار فارغة جنباً إلى جنب
+                // 3) الدين السابق
+                debtPaint.typeface = if (rowDisplay.prevDebtText != "-") cairoBold else cairoFont
+                canvas.drawText(rowDisplay.prevDebtText, colDebtLeft + colDebtWidth / 2f, textY, debtPaint)
+
+                // 4) حالة الحضور: 5 مربعات اختيار جنباً إلى جنب (فارغة للطباعة، أو بعلامة صح متجهية عند التسجيل)
+                val scoutStatus = if (isFilled) attendanceByScout[scout.id] else null
                 for (statusIdx in 0 until 5) {
                     val subRight = colDebtLeft - statusIdx * subStatusWidth
                     val subLeft = subRight - subStatusWidth
@@ -6558,14 +6586,52 @@ object PdfExporter {
                     val rectTop = centerY - boxHalf
                     val rectRight = boxCenterX + boxHalf
                     val rectBottom = centerY + boxHalf
-                    canvas.drawRect(rectLeft, rectTop, rectRight, rectBottom, checkboxFillPaint)
-                    canvas.drawRect(rectLeft, rectTop, rectRight, rectBottom, gridPaint)
+                    if (isFilled && scoutStatus != null && statusIdx == rowDisplay.checkedStatusIdx) {
+                        val tintPaint = Paint().apply {
+                            color = AttendanceFormFillPlanner.boxTintColorArgb(scoutStatus)
+                            style = Paint.Style.FILL
+                        }
+                        canvas.drawRect(rectLeft, rectTop, rectRight, rectBottom, tintPaint)
+                        canvas.drawRect(rectLeft, rectTop, rectRight, rectBottom, gridPaint)
+
+                        val checkPath = Path().apply {
+                            moveTo(boxCenterX - boxHalf * 0.5f, centerY)
+                            lineTo(boxCenterX - boxHalf * 0.1f, centerY + boxHalf * 0.5f)
+                            lineTo(boxCenterX + boxHalf * 0.6f, centerY - boxHalf * 0.5f)
+                        }
+                        val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = AttendanceFormFillPlanner.checkColorArgb(scoutStatus)
+                            style = Paint.Style.STROKE
+                            strokeWidth = maxOf(1.5f, boxSize * 0.15f)
+                            strokeCap = Paint.Cap.ROUND
+                            strokeJoin = Paint.Join.ROUND
+                        }
+                        canvas.drawPath(checkPath, checkPaint)
+                    } else {
+                        canvas.drawRect(rectLeft, rectTop, rectRight, rectBottom, checkboxFillPaint)
+                        canvas.drawRect(rectLeft, rectTop, rectRight, rectBottom, gridPaint)
+                    }
                     if (statusIdx > 0) {
                         canvas.drawLine(subRight, rowTop, subRight, rowBottom, gridPaint)
                     }
                 }
 
-                // 5) المبلغ: خلية فارغة تماماً بدون أي مستطيل داخلي للكتابة اليدوية
+                // 5) المبلغ: فارغ عند الطباعة اليدوية، أو المبلغ المحصل في هذا النشاط عند التسجيل
+                if (isFilled) {
+                    val paidAmount = paidByScout[scout.id] ?: 0
+                    val amountPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = if (paidAmount > 0) Color.rgb(27, 94, 32) else Color.BLACK
+                        textSize = dataTextSize
+                        typeface = if (paidAmount > 0) cairoBold else cairoFont
+                        textAlign = Paint.Align.CENTER
+                    }
+                    canvas.drawText(
+                        truncateText(rowDisplay.amountText, colAmountWidth - 8f, amountPaint),
+                        colAmountLeft + colAmountWidth / 2f,
+                        textY,
+                        amountPaint
+                    )
+                }
 
                 // حدود الصف وخطوط الأعمدة
                 canvas.drawRect(tableLeft, rowTop, tableRight, rowBottom, gridPaint)
@@ -6576,7 +6642,7 @@ object PdfExporter {
             }
         }
 
-        // 5. صف الإجمالي النهائي: دمج الأعمدة الـ 4 الأولى وترك عمود المبلغ فارغاً تماماً
+        // 5. صف الإجمالي النهائي: دمج الأعمدة الـ 4 الأولى وترك عمود المبلغ فارغاً عند عدم التسجيل
         val totalRowTop = headerBottom + scoutRowsCount * rowHeight
         val totalRowBottom = totalRowTop + rowHeight
         canvas.drawRect(colStatusLeft, totalRowTop, tableRight, totalRowBottom, headerBgPaint)
@@ -6590,6 +6656,34 @@ object PdfExporter {
         val totalFm = totalLabelPaint.fontMetrics
         val totalTextY = totalRowTop + rowHeight / 2f - (totalFm.ascent + totalFm.descent) / 2f
         canvas.drawText("إجمالي المبلغ المستلم:", tableRight - 10f, totalTextY, totalLabelPaint)
+
+        if (isFilled) {
+            val attendanceSummaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(27, 94, 32)
+                textSize = minOf(10.5f, (rowHeight * 0.58f).coerceAtLeast(7.5f))
+                typeface = cairoBold
+                textAlign = Paint.Align.LEFT
+            }
+            canvas.drawText(
+                summary.attendanceSummaryText,
+                colStatusLeft + 10f,
+                totalTextY,
+                attendanceSummaryPaint
+            )
+
+            val totalAmountValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(27, 94, 32)
+                textSize = minOf(11.5f, (rowHeight * 0.62f).coerceAtLeast(8f))
+                typeface = cairoBold
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(
+                truncateText(summary.totalCellText, colAmountWidth - 8f, totalAmountValuePaint),
+                colAmountLeft + colAmountWidth / 2f,
+                totalTextY,
+                totalAmountValuePaint
+            )
+        }
 
         // حدود صف الإجمالي والفاصل بين الخلية المدمجة وعمود المبلغ (بدون أي مستطيل داخلي في عمود المبلغ)
         canvas.drawRect(tableLeft, totalRowTop, tableRight, totalRowBottom, gridPaint)
