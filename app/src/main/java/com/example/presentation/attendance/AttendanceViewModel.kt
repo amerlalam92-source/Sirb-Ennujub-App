@@ -80,6 +80,19 @@ class AttendanceViewModel(
             }
             return "${baseId}_$suffix"
         }
+
+        internal fun computePreviousNetDebt(
+            previousSubscriptions: List<com.example.domain.finance.FinanceSubscription>,
+            creditBalance: Int,
+            debtPaidInCurrentActivity: Int = 0,
+            advancePaidInCurrentActivity: Int = 0
+        ): Int {
+            val totalReq = previousSubscriptions.sumOf { it.requiredAmount }
+            val totalPaidNow = previousSubscriptions.sumOf { it.paidAmount }
+            val totalPaidBefore = totalPaidNow - debtPaidInCurrentActivity
+            val creditBefore = (creditBalance.coerceAtLeast(0) - advancePaidInCurrentActivity).coerceAtLeast(0)
+            return (totalReq - totalPaidBefore - creditBefore).coerceAtLeast(0)
+        }
     }
 
     private val arabicCollator = Collator.getInstance(com.example.presentation.common.AppLocale.AR_DZ).apply {
@@ -692,13 +705,25 @@ class AttendanceViewModel(
     }
 
     /**
-     * حساب الديون السابقة للشبل من كافة الأنشطة باستثناء النشاط الحالي
+     * حساب الديون السابقة الصافية للشبل من كافة الأنشطة باستثناء النشاط الحالي وفق القاعدة الموحدة
      */
-    private suspend fun calculatePreviousDebt(scoutId: String, currentActivityId: String): Int {
+    private suspend fun calculatePreviousDebt(
+        scoutId: String,
+        currentActivityId: String,
+        creditBalance: Int,
+        debtPaidInCurrentActivity: Int = 0,
+        advancePaidInCurrentActivity: Int = 0
+    ): Int {
         if (financeRepository == null) return 0
         return try {
-            val subs = financeRepository.observeSubscriptionsForScout(scoutId).first()
-            subs.filter { it.activityId != currentActivityId }.sumOf { it.debtAmount }
+            val prevSubs = financeRepository.observeSubscriptionsForScout(scoutId).first()
+                .filter { it.activityId != currentActivityId }
+            computePreviousNetDebt(
+                previousSubscriptions = prevSubs,
+                creditBalance = creditBalance,
+                debtPaidInCurrentActivity = debtPaidInCurrentActivity,
+                advancePaidInCurrentActivity = advancePaidInCurrentActivity
+            )
         } catch (_: Exception) {
             0
         }
@@ -721,8 +746,6 @@ class AttendanceViewModel(
                     }
                 } else 0
         } else 0
-
-        val rawPrevDebt = calculatePreviousDebt(scout.id, activity.id)
 
         val existingSub = try {
             if (financeRepository != null) {
@@ -750,13 +773,20 @@ class AttendanceViewModel(
             .filter { it.type == FinanceTransactionType.ADVANCE_PAYMENT }
             .sumOf { it.amount }
 
+        val prevDebt = calculatePreviousDebt(
+            scoutId = scout.id,
+            currentActivityId = activity.id,
+            creditBalance = scout.creditBalance,
+            debtPaidInCurrentActivity = debtPaid,
+            advancePaidInCurrentActivity = advancePaid
+        )
+
         val key = scoutSessionKey(activity.id, scout.id)
         if (debtPaid > 0 || advancePaid > 0) {
             scoutsWithReversibleTxs.add(key)
         }
 
         val totalPaid = subPaid + debtPaid + advancePaid
-        val prevDebt = rawPrevDebt + debtPaid
 
         if (existingSub != null && existingStatus != null) {
             persistedFinanceSignature[key] = FinanceSnapshot(
@@ -956,10 +986,9 @@ class AttendanceViewModel(
                         emptyList()
                     }
 
-                    val prevDebtByScout = allSubscriptions
+                    val prevSubsByScout = allSubscriptions
                         .filter { it.activityId != activity.id }
                         .groupBy { it.scoutId }
-                        .mapValues { (_, subs) -> subs.sumOf { it.debtAmount } }
 
                     val activitySubByScout = allSubscriptions
                         .filter { it.activityId == activity.id }
@@ -976,7 +1005,6 @@ class AttendanceViewModel(
                             computeRequiredAmountFromCache(activity, trainingMeeting, existingStatus) ?: 0
                         } else 0
 
-                        val rawPrevDebt = prevDebtByScout[scout.id] ?: 0
                         val existingSub = activitySubByScout[scout.id]
                         val subPaid = existingSub?.paidAmount ?: 0
                         val scoutTxs = activityTxsByScout[scout.id] ?: emptyList()
@@ -994,7 +1022,12 @@ class AttendanceViewModel(
                         }
 
                         val totalPaid = subPaid + debtPaid + advancePaid
-                        val prevDebt = rawPrevDebt + debtPaid
+                        val prevDebt = computePreviousNetDebt(
+                            previousSubscriptions = prevSubsByScout[scout.id].orEmpty(),
+                            creditBalance = scout.creditBalance,
+                            debtPaidInCurrentActivity = debtPaid,
+                            advancePaidInCurrentActivity = advancePaid
+                        )
 
                         if (existingSub != null && existingStatus != null) {
                             persistedFinanceSignature[key] = FinanceSnapshot(

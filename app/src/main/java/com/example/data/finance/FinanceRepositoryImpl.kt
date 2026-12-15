@@ -34,6 +34,7 @@ import com.example.domain.finance.StoredScoutCreditState
 import com.example.domain.finance.StoredSubscriptionState
 import com.example.domain.finance.SubscriptionDeltaPlanner
 import com.example.domain.finance.SubscriptionStatus
+import com.example.domain.scout.Scout
 import android.util.Log
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -101,6 +102,49 @@ class FinanceRepositoryImpl(
         private fun isAuditTxType(type: FinanceTransactionType): Boolean {
             return type == FinanceTransactionType.DEBT_PAYMENT ||
                 type == FinanceTransactionType.ADVANCE_PAYMENT
+        }
+
+        internal fun computeScoutDebts(
+            subscriptions: List<FinanceSubscription>,
+            scouts: List<Scout>,
+            validActivityIds: Set<String>
+        ): List<ScoutDebt> {
+            val activeScouts = scouts.filter { it.isActive }
+            val activeScoutIds = activeScouts.map { it.id }.toSet()
+            val scoutsMap = activeScouts.associateBy { it.id }
+
+            val validSubs = subscriptions.filter {
+                it.activityId.isNotBlank() &&
+                    it.scoutId in activeScoutIds &&
+                    it.activityId in validActivityIds
+            }
+            val scoutIds = validSubs.map { it.scoutId }.distinct()
+            return scoutIds.mapNotNull { scoutId ->
+                val subsForScout = validSubs.filter { it.scoutId == scoutId }
+                val fullName = subsForScout.firstOrNull()?.scoutFullName ?: ""
+                val totalReq = subsForScout.sumOf { it.requiredAmount }
+                val totalPaid = subsForScout.sumOf { it.paidAmount }
+                val unpaidCount = subsForScout.count { it.debtAmount > 0 }
+                val scout = scoutsMap[scoutId]
+                val creditBalance = (scout?.creditBalance ?: 0).coerceAtLeast(0)
+                val netDebt = (totalReq - totalPaid - creditBalance).coerceAtLeast(0)
+                if (netDebt <= 0) {
+                    null
+                } else {
+                    ScoutDebt(
+                        scoutId = scoutId,
+                        scoutFullName = fullName,
+                        totalRequired = totalReq,
+                        totalPaid = totalPaid,
+                        totalDebt = netDebt,
+                        unpaidActivitiesCount = unpaidCount,
+                        creditBalance = creditBalance
+                    )
+                }
+            }.filter { it.totalDebt > 0 }.sortedWith { a, b ->
+                val debtDiff = b.totalDebt.compareTo(a.totalDebt)
+                if (debtDiff != 0) debtDiff else ScoutSorter.compareNames(a.scoutFullName, b.scoutFullName)
+            }
         }
     }
 
@@ -462,15 +506,27 @@ class FinanceRepositoryImpl(
     }
 
     override fun observeSubscriptionsForScout(scoutId: String): Flow<List<FinanceSubscription>> {
-        return dataSource.observeSubscriptionsForScout(scoutId)
+        return combine(
+            dataSource.observeSubscriptionsForScout(scoutId),
+            observeValidActivityIds(unitId = null)
+        ) { subscriptions, validActivityIds ->
+            subscriptions.filter {
+                it.activityId.isNotBlank() && it.activityId in validActivityIds
+            }
+        }
     }
 
     override fun observeAllSubscriptions(): Flow<List<FinanceSubscription>> {
         return combine(
             dataSource.observeAllSubscriptions(),
-            observeActiveScoutIds()
-        ) { subscriptions, activeScoutIds ->
-            subscriptions.filter { it.scoutId in activeScoutIds }
+            observeActiveScoutIds(),
+            observeValidActivityIds(unitId = null)
+        ) { subscriptions, activeScoutIds, validActivityIds ->
+            subscriptions.filter {
+                it.activityId.isNotBlank() &&
+                    it.scoutId in activeScoutIds &&
+                    it.activityId in validActivityIds
+            }
         }
     }
 
@@ -844,7 +900,7 @@ class FinanceRepositoryImpl(
                 val now = System.currentTimeMillis()
 
                 val cachedSubs = if (amountToPay > 0) {
-                    dataSource.observeSubscriptionsForScout(scoutId).first()
+                    observeSubscriptionsForScout(scoutId).first()
                         .filter { it.paidAmount < it.requiredAmount && it.debtAmount > 0 }
                         .sortedBy { it.activityDate }
                 } else {
@@ -1008,8 +1064,14 @@ class FinanceRepositoryImpl(
                 return Result.success(Unit)
             }
 
+            val validActivityIds = observeValidActivityIds(unitId = null).first()
             val candidateRefs = dataSource.getSubscriptionReferencesForScout(scoutId)
-                .filter { (_, sub) -> sub.paidAmount < sub.requiredAmount && sub.debtAmount > 0 }
+                .filter { (_, sub) ->
+                    sub.activityId.isNotBlank() &&
+                        sub.activityId in validActivityIds &&
+                        sub.paidAmount < sub.requiredAmount &&
+                        sub.debtAmount > 0
+                }
                 .sortedBy { (_, sub) -> sub.activityDate }
                 .map { (ref, _) -> ref }
 
@@ -1131,7 +1193,7 @@ class FinanceRepositoryImpl(
         }
         return try {
             if (!awaitServer) {
-                val cachedSubs = dataSource.observeSubscriptionsForScout(scoutId).first()
+                val cachedSubs = observeSubscriptionsForScout(scoutId).first()
                     .filter {
                         it.paidAmount > 0 &&
                             (excludeActivityId.isNullOrBlank() || it.activityId != excludeActivityId)
@@ -1203,9 +1265,12 @@ class FinanceRepositoryImpl(
                 return Result.success(Unit)
             }
 
+            val validActivityIds = observeValidActivityIds(unitId = null).first()
             val candidateRefs = dataSource.getSubscriptionReferencesForScout(scoutId)
                 .filter { (_, sub) ->
-                    sub.paidAmount > 0 &&
+                    sub.activityId.isNotBlank() &&
+                        sub.activityId in validActivityIds &&
+                        sub.paidAmount > 0 &&
                         (excludeActivityId.isNullOrBlank() || sub.activityId != excludeActivityId)
                 }
                 .sortedBy { (_, sub) -> sub.activityDate }
@@ -1446,7 +1511,7 @@ class FinanceRepositoryImpl(
             when (transaction.type) {
                 FinanceTransactionType.DEBT_PAYMENT -> {
                     if (transaction.amount > 0 && scoutId.isNotBlank()) {
-                        val cachedSubs = dataSource.observeSubscriptionsForScout(scoutId).first()
+                        val cachedSubs = observeSubscriptionsForScout(scoutId).first()
                             .filter {
                                 it.paidAmount > 0 &&
                                     (excludeActivityId.isNullOrBlank() || it.activityId != excludeActivityId)
@@ -2087,10 +2152,16 @@ class FinanceRepositoryImpl(
             dataSource.observeAllTransactions(),
             dataSource.observeAllSubscriptions(),
             dataSource.observeSettings(),
-            observeActiveScoutIds()
-        ) { transactions, subscriptions, settings, activeScoutIds ->
+            scoutDataSource.observeScouts(),
+            observeValidActivityIds(unitId = null)
+        ) { transactions, subscriptions, settings, scouts, validActivityIds ->
             val validSubscriptions = subscriptions.filter { it.activityId.isNotBlank() }
-            computeSummaryInMemory(transactions, validSubscriptions, settings, activeScoutIds)
+            val unifiedTotalDebt = computeScoutDebts(
+                subscriptions = validSubscriptions,
+                scouts = scouts,
+                validActivityIds = validActivityIds
+            ).sumOf { it.totalDebt }
+            computeSummaryInMemory(transactions, validSubscriptions, settings, unifiedTotalDebt)
         }
     }
 
@@ -2100,54 +2171,13 @@ class FinanceRepositoryImpl(
             scoutDataSource.observeScouts(),
             observeValidActivityIds(unitId = null)
         ) { subscriptions, scouts, validActivityIds ->
-            val activeScouts = scouts.filter { it.isActive }
-            val activeScoutIds = activeScouts.map { it.id }.toSet()
-            val scoutsMap = activeScouts.associateBy { it.id }
-
-            val validSubs = subscriptions.filter {
-                it.activityId.isNotBlank() &&
-                    it.scoutId in activeScoutIds &&
-                    it.activityId in validActivityIds
-            }
-            val scoutIds = validSubs.map { it.scoutId }.distinct()
-            scoutIds.mapNotNull { scoutId ->
-                val subsForScout = validSubs.filter { it.scoutId == scoutId }
-                val fullName = subsForScout.firstOrNull()?.scoutFullName ?: ""
-                val totalReq = subsForScout.sumOf { it.requiredAmount }
-                val totalPaid = subsForScout.sumOf { it.paidAmount }
-                val unpaidCount = subsForScout.count { it.debtAmount > 0 }
-                val scout = scoutsMap[scoutId]
-                val creditBalance = (scout?.creditBalance ?: 0).coerceAtLeast(0)
-                val netDebt = (totalReq - totalPaid - creditBalance).coerceAtLeast(0)
-                if (netDebt <= 0) {
-                    null
-                } else {
-                    ScoutDebt(
-                        scoutId = scoutId,
-                        scoutFullName = fullName,
-                        totalRequired = totalReq,
-                        totalPaid = totalPaid,
-                        totalDebt = netDebt,
-                        unpaidActivitiesCount = unpaidCount,
-                        creditBalance = creditBalance
-                    )
-                }
-            }.filter { it.totalDebt > 0 }.sortedWith { a, b ->
-                val debtDiff = b.totalDebt.compareTo(a.totalDebt)
-                if (debtDiff != 0) debtDiff else ScoutSorter.compareNames(a.scoutFullName, b.scoutFullName)
-            }
+            computeScoutDebts(subscriptions, scouts, validActivityIds)
         }
     }
 
     override fun observeTotalOutstandingDebt(): Flow<Int> {
-        return combine(
-            dataSource.observeAllSubscriptions(),
-            observeActiveScoutIds()
-        ) { subscriptions, activeScoutIds ->
-            val validSubs = subscriptions.filter {
-                it.activityId.isNotBlank() && it.scoutId in activeScoutIds
-            }
-            validSubs.sumOf { it.debtAmount }
+        return observeScoutDebts().map { debts ->
+            debts.sumOf { it.totalDebt }
         }
     }
 
@@ -2155,7 +2185,7 @@ class FinanceRepositoryImpl(
         transactions: List<FinanceTransaction>,
         subscriptions: List<FinanceSubscription>,
         settings: FinanceSettings,
-        activeScoutIds: Set<String>
+        unifiedTotalDebt: Int
     ): FinanceSummary {
         val activeTransactions = transactions.filter { !it.isRolledBack }
 
@@ -2187,9 +2217,7 @@ class FinanceRepositoryImpl(
             .sumOf { it.amount }
 
         val balance = totalIncome - totalExpenses
-        val totalDebt = subscriptions
-            .filter { it.scoutId in activeScoutIds }
-            .sumOf { it.debtAmount }
+        val totalDebt = unifiedTotalDebt
 
         val cal = com.example.domain.common.AppTimeZone.newCalendar()
         cal.set(Calendar.DAY_OF_MONTH, 1)

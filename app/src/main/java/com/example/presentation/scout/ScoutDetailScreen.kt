@@ -1279,7 +1279,9 @@ private fun ScoutDebtSummaryCard(
     var isExpanded by remember { mutableStateOf(false) }
     val isDark = androidx.compose.foundation.isSystemInDarkTheme()
 
-    val totalDebt = debt?.totalDebt ?: subscriptions.sumOf { it.debtAmount }
+    val totalDebt = debt?.totalDebt ?: 0
+    val grossUnpaid = (subscriptions.sumOf { it.requiredAmount } - subscriptions.sumOf { it.paidAmount }).coerceAtLeast(0)
+    val remainingCredit = (creditBalance.coerceAtLeast(0) - grossUnpaid).coerceAtLeast(0)
     val hasSubscriptions = subscriptions.isNotEmpty()
     val unpaidSubs = subscriptions.filter { it.debtAmount > 0 }
     val sortedSubs = remember(subscriptions) {
@@ -1348,6 +1350,8 @@ private fun ScoutDebtSummaryCard(
                             Text(
                                 text = if (totalDebt > 0) {
                                     stringResource(id = R.string.scout_debt_total_format, totalDebt)
+                                } else if (creditBalance > 0 && remainingCredit > 0) {
+                                    stringResource(id = R.string.scout_debt_paid_full_with_credit_format, remainingCredit)
                                 } else {
                                     stringResource(id = R.string.scout_debt_paid_full)
                                 },
@@ -1466,6 +1470,14 @@ private fun ScoutDebtSummaryCard(
                                 color = if (isDark) Color(0xFFA5D6A7) else Color(0xFF1B5E20),
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(bottom = if (isMainLeader) 8.dp else 0.dp)
+                            )
+                        } else if (totalDebt == 0) {
+                            Text(
+                                text = stringResource(id = R.string.scout_debt_covered_by_credit),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isDark) Color(0xFFA5D6A7) else Color(0xFF1B5E20),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(bottom = 8.dp)
                             )
                         }
 

@@ -296,6 +296,17 @@ class ActivityDeletionAtomicRollbackTest {
             listener.onEvent(qSnap, null)
             ListenerRegistration {}
         }
+        val activitiesCol = mock(CollectionReference::class.java)
+        val a1Doc = mock(DocumentSnapshot::class.java).apply { `when`(id).thenReturn("a1") }
+        `when`(firestore.collection("activities")).thenReturn(activitiesCol)
+        `when`(activitiesCol.addSnapshotListener(any())).thenAnswer { inv ->
+            @Suppress("UNCHECKED_CAST")
+            val listener = inv.getArgument<EventListener<QuerySnapshot>>(0)
+            val qSnap = mock(QuerySnapshot::class.java)
+            `when`(qSnap.documents).thenReturn(listOf(a1Doc))
+            listener.onEvent(qSnap, null)
+            ListenerRegistration {}
+        }
 
         val batch = mock(WriteBatch::class.java)
         `when`(batch.update(any(DocumentReference::class.java), anyMap<String, Any?>())).thenReturn(batch)

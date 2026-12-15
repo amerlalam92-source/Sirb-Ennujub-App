@@ -45,11 +45,11 @@ class FinanceHomeViewModel(
     val uiState: StateFlow<FinanceHomeUiState> = _refreshTrigger.flatMapLatest {
         combine(
             repository.observeSummary(),
-            repository.observeAllSubscriptions(),
+            repository.observeScoutDebts(),
             repository.observeAllTransactions()
-        ) { summary, subscriptions, transactions ->
+        ) { summary, scoutDebts, transactions ->
             val activeTransactions = transactions.filter { !it.isRolledBack }
-            val pendingSubsCount = subscriptions.count { it.debtAmount > 0 }
+            val pendingSubsCount = scoutDebts.count { it.totalDebt > 0 }
             val donations = activeTransactions
                 .filter { it.type == FinanceTransactionType.DONATION }
                 .sumOf { it.amount }

@@ -1222,6 +1222,30 @@ object PdfExporter {
         context.startActivity(Intent.createChooser(intent, "مشاركة التقرير السنوي الشامل كـ PDF"))
     }
 
+    internal data class ScoutStatementTotals(
+        val totalRequired: Int,
+        val totalPaid: Int,
+        val creditBalance: Int,
+        val totalDebt: Int
+    )
+
+    internal fun computeScoutStatementTotals(
+        subscriptions: List<FinanceSubscription>,
+        contributions: List<FinanceContribution> = emptyList(),
+        creditBalance: Int = 0
+    ): ScoutStatementTotals {
+        val totalRequired = subscriptions.sumOf { it.requiredAmount } + contributions.sumOf { it.requiredAmount }
+        val totalPaid = subscriptions.sumOf { it.paidAmount } + contributions.sumOf { it.paidAmount }
+        val effectiveCredit = creditBalance.coerceAtLeast(0)
+        val totalDebt = (totalRequired - totalPaid - effectiveCredit).coerceAtLeast(0)
+        return ScoutStatementTotals(
+            totalRequired = totalRequired,
+            totalPaid = totalPaid,
+            creditBalance = effectiveCredit,
+            totalDebt = totalDebt
+        )
+    }
+
     // 4) كشف حساب شبل
     fun exportScoutStatementPdf(
         scout: Scout,
@@ -1229,7 +1253,8 @@ object PdfExporter {
         contributions: List<FinanceContribution> = emptyList(),
         context: Context,
         terms: CustomTerms = currentTerms ?: CustomTerms(),
-        fileNameOverride: String? = null
+        fileNameOverride: String? = null,
+        creditBalance: Int = scout.creditBalance
     ): File {
         val pdfDocument = PdfDocument()
         val cairoTypeface = try {
@@ -1242,15 +1267,11 @@ object PdfExporter {
         val sortedSubs = subscriptions.sortedByDescending { it.activityDate }
         val sortedContribs = contributions.sortedByDescending { it.activityDate }
 
-        val totalSubsRequired = sortedSubs.sumOf { it.requiredAmount }
-        val totalSubsPaid = sortedSubs.sumOf { it.paidAmount }
-
-        val totalContribsRequired = sortedContribs.sumOf { it.requiredAmount }
-        val totalContribsPaid = sortedContribs.sumOf { it.paidAmount }
-
-        val totalRequired = totalSubsRequired + totalContribsRequired
-        val totalPaid = totalSubsPaid + totalContribsPaid
-        val totalDebt = (totalRequired - totalPaid).coerceAtLeast(0)
+        val totals = computeScoutStatementTotals(
+            subscriptions = sortedSubs,
+            contributions = sortedContribs,
+            creditBalance = creditBalance
+        )
 
         val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
         val page = pdfDocument.startPage(pageInfo)
@@ -1261,9 +1282,10 @@ object PdfExporter {
             scout = scout,
             subscriptions = sortedSubs,
             contributions = sortedContribs,
-            totalRequired = totalRequired,
-            totalPaid = totalPaid,
-            totalDebt = totalDebt,
+            totalRequired = totals.totalRequired,
+            totalPaid = totals.totalPaid,
+            totalDebt = totals.totalDebt,
+            creditBalance = totals.creditBalance,
             cairoTypeface = cairoTypeface,
             boldCairo = boldCairo,
             context = context,
@@ -2111,6 +2133,7 @@ object PdfExporter {
         totalRequired: Int,
         totalPaid: Int,
         totalDebt: Int,
+        creditBalance: Int = scout.creditBalance.coerceAtLeast(0),
         cairoTypeface: Typeface,
         boldCairo: Typeface,
         context: Context,
@@ -2172,7 +2195,12 @@ object PdfExporter {
         val ageStr = if (scout.age > 0) "${scout.age} سنة" else "-"
         canvas.drawText("اسم ${terms.scoutSingularDefinite}: ${scout.fullName}   |   العمر: $ageStr", 545f, currentY + 20f, infoTextPaint)
         val guardianInfo = if (scout.guardianName.isNotBlank()) "${scout.guardianName} (${scout.guardianPhone})" else "غير محدد"
-        canvas.drawText("الولي: $guardianInfo", 545f, currentY + 36f, infoTextPaint)
+        val guardianLine = if (creditBalance > 0) {
+            "الولي: $guardianInfo   |   الرصيد المقدم: $creditBalance دج"
+        } else {
+            "الولي: $guardianInfo"
+        }
+        canvas.drawText(guardianLine, 545f, currentY + 36f, infoTextPaint)
 
         currentY += 55f
 
@@ -2220,12 +2248,12 @@ object PdfExporter {
         // Debt
         val c3Left = 40f
         val c3Right = 40f + cardWidth
-        cardBgPaint.color = Color.rgb(255, 245, 245)
-        cardBorderPaint.color = Color.rgb(245, 200, 200)
+        cardBgPaint.color = if (totalDebt > 0) Color.rgb(255, 245, 245) else Color.rgb(243, 248, 243)
+        cardBorderPaint.color = if (totalDebt > 0) Color.rgb(245, 200, 200) else Color.rgb(200, 230, 200)
         canvas.drawRoundRect(c3Left, currentY, c3Right, currentY + cardHeight, 6f, 6f, cardBgPaint)
         canvas.drawRoundRect(c3Left, currentY, c3Right, currentY + cardHeight, 6f, 6f, cardBorderPaint)
         canvas.drawText("الديون المتبقية", c3Left + cardWidth / 2f, currentY + 18f, cardTitlePaint)
-        cardValPaint.color = Color.rgb(198, 40, 40)
+        cardValPaint.color = if (totalDebt > 0) Color.rgb(198, 40, 40) else primaryGreen
         canvas.drawText("$totalDebt دج", c3Left + cardWidth / 2f, currentY + 36f, cardValPaint)
 
         currentY += cardHeight + 18f

@@ -315,6 +315,18 @@ class BatchAFBugsTest {
                 listener.onEvent(qSnap, null)
                 ListenerRegistration {}
             }
+            val activitiesCol = mock(CollectionReference::class.java)
+            val a1Doc = mock(DocumentSnapshot::class.java).apply { `when`(id).thenReturn("a1") }
+            val a2Doc = mock(DocumentSnapshot::class.java).apply { `when`(id).thenReturn("a2") }
+            `when`(firestore.collection("activities")).thenReturn(activitiesCol)
+            `when`(activitiesCol.addSnapshotListener(any())).thenAnswer { inv ->
+                @Suppress("UNCHECKED_CAST")
+                val listener = inv.getArgument<EventListener<QuerySnapshot>>(0)
+                val qSnap = mock(QuerySnapshot::class.java)
+                `when`(qSnap.documents).thenReturn(listOf(a1Doc, a2Doc))
+                listener.onEvent(qSnap, null)
+                ListenerRegistration {}
+            }
 
             val batch = mock(WriteBatch::class.java)
             `when`(batch.set(any(DocumentReference::class.java), any())).thenReturn(batch)

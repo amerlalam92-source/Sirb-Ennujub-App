@@ -238,10 +238,10 @@ class FinanceReportsViewModel(
             _uiState.update { it.copy(isExporting = true) }
             try {
                 val subs = financeRepository.observeAllSubscriptions().first()
-                val summary = _uiState.value.summary ?: financeRepository.observeSummary().first()
+                val scoutDebts = financeRepository.observeScoutDebts().first()
 
                 val totalSubsPaid = subs.sumOf { it.paidAmount }
-                val totalDebt = summary.totalOutstandingDebt
+                val totalDebt = scoutDebts.sumOf { it.totalDebt }
 
                 // تجميع الأنشطة التي تحتوي على ديون متبقية
                 val subActivities = subs.groupBy { it.activityTitle.ifBlank { "نشاط غير مسمى" } }
@@ -359,7 +359,8 @@ class FinanceReportsViewModel(
                     subscriptions = subscriptions,
                     contributions = emptyList(),
                     context = context,
-                    terms = currentTerms
+                    terms = currentTerms,
+                    creditBalance = scout.creditBalance
                 )
                 _uiState.update { it.copy(isExporting = false) }
                 PdfExporter.shareScoutStatementPdf(pdfFile, scout.fullName, context, terms = currentTerms)
@@ -417,7 +418,8 @@ class FinanceReportsViewModel(
                             contributions = emptyList(),
                             context = context,
                             terms = currentTerms,
-                            fileNameOverride = candidateName
+                            fileNameOverride = candidateName,
+                            creditBalance = scout.creditBalance
                         )
                         files.add(pdfFile)
                     }

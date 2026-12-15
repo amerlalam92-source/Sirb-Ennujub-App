@@ -33,8 +33,9 @@ class CollectionsViewModel(
     val uiState: StateFlow<CollectionsUiState> = _refreshTrigger.flatMapLatest {
         combine(
             repository.observeAllSubscriptions(),
+            repository.observeScoutDebts(),
             _selectedFilter
-        ) { subscriptions, filter ->
+        ) { subscriptions, scoutDebts, filter ->
             // تجميع الاشتراكات حسب النشاط
             val subsItems = subscriptions
                 .filter { it.activityId.isNotBlank() }
@@ -71,7 +72,7 @@ class CollectionsViewModel(
                 subsCount = subsItems.size,
                 totalRequired = allItems.sumOf { it.totalRequired },
                 totalPaid = allItems.sumOf { it.totalPaid },
-                totalDebt = allItems.sumOf { it.totalDebt },
+                totalDebt = scoutDebts.sumOf { it.totalDebt },
                 isLoading = false,
                 errorMessage = null
             )

@@ -162,10 +162,10 @@ class HomeViewModel(
         val repo = financeRepository ?: return
         viewModelScope.launch {
             try {
-                repo.observeAllSubscriptions()
+                repo.observeScoutDebts()
                     .catch { }
-                    .collect { subs ->
-                        _pendingSubscriptionsCount.value = subs.count { it.debtAmount > 0 }
+                    .collect { debts ->
+                        _pendingSubscriptionsCount.value = debts.count { it.totalDebt > 0 }
                     }
             } catch (_: Exception) {}
         }
