@@ -684,7 +684,8 @@ class DefaultAppContainer(
             scoutDataSource = scoutFirestoreDataSource,
             activityLogDataSource = activityLogDataSource,
             authRepository = authRepository,
-            firestore = firestore
+            firestore = firestore,
+            errorReporter = dataLoadErrorReporter
         )
     }
 

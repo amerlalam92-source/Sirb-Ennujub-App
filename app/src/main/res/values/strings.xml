@@ -735,6 +735,7 @@
     <string name="scout_debt_paid_full">مسدَّد بالكامل</string>
     <string name="scout_debt_paid_full_with_credit_format">مسدَّد بالكامل (رصيد مقدم متبقي: %1$d دج)</string>
     <string name="scout_debt_covered_by_credit">تمت تغطية المستحقات من الرصيد المقدم أو الفائض، الصافي المستحق: 0 دج.</string>
+    <string name="scout_debt_covered_by_credit_badge">مغطى بالرصيد المقدم</string>
     <string name="scout_debt_item_format">%1$s (%2$s) — دين %3$d دج</string>
 
     <string name="drawer_finance">الإدارة المالية</string>

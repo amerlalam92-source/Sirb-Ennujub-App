@@ -444,6 +444,18 @@ class ActivityRepositoryImpl(
                 }
             }
 
+            /**
+             * Rollback ordering & partial-failure safety:
+             * - ADVANCE_PAYMENT rollback and DEBT_PAYMENT rollback are performed in separate transactions.
+             * - If DEBT_PAYMENT rollback fails after ADVANCE_PAYMENT succeeded, the activity remains
+             *   undeleted with partially rolled-back payments.
+             * - This is SAFE because both operations are idempotent via `isRolledBack`: re-running
+             *   deleteActivity will skip already-rolled-back transactions (returning
+             *   AlreadyRolledBackOrMissing) and only retry the failed one.
+             * - The user sees a clear error message on the failed transaction.
+             * - Merging them into a single transaction would be complex and risky; deferred to v1.4.0
+             *   if ever needed.
+             */
             // 2) Rollback advance credits & DEBT_PAYMENT allocations linked via relatedActivityId BEFORE deletions,
             // marking isRolledBack = true atomically in the same transaction so retries never double-rollback.
             val debtPaymentTxIds = mutableListOf<String>()

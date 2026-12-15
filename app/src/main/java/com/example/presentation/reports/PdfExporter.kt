@@ -6690,6 +6690,19 @@ object PdfExporter {
         canvas.drawLine(colStatusLeft, totalRowTop, colStatusLeft, totalRowBottom, gridPaint)
 
         // تذييل خفيف أسفل الهامش
+        val archivedNotePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.GRAY
+            textSize = 7.5f
+            typeface = cairoFont
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(
+            attendanceFormFooterText(),
+            pageWidth / 2f,
+            pageHeight - 25f,
+            archivedNotePaint
+        )
+
         val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.DKGRAY
             textSize = 8f
@@ -6699,7 +6712,7 @@ object PdfExporter {
         canvas.drawText(
             "صفحة 1 من 1 — ${terms.groupName} ${terms.unitNameDefinite}",
             pageWidth / 2f,
-            pageHeight - 12f,
+            pageHeight - 11f,
             footerPaint
         )
 
@@ -6720,6 +6733,9 @@ object PdfExporter {
     internal fun generalAttendanceCellLabel(rawStatus: String?): String {
         return AttendanceStatus.fromKeyOrLabelOrNull(rawStatus)?.arabicLabel ?: "—"
     }
+
+    internal fun attendanceFormFooterText(): String =
+        "ملاحظة: الأشبال المؤرشفون غير مشمولين في هذه الاستمارة."
 
     internal fun countAttendedActivitiesForReport(
         activityIds: List<String>,

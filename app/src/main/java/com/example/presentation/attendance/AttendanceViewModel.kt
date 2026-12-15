@@ -89,7 +89,7 @@ class AttendanceViewModel(
         ): Int {
             val totalReq = previousSubscriptions.sumOf { it.requiredAmount }
             val totalPaidNow = previousSubscriptions.sumOf { it.paidAmount }
-            val totalPaidBefore = totalPaidNow - debtPaidInCurrentActivity
+            val totalPaidBefore = (totalPaidNow - debtPaidInCurrentActivity).coerceAtLeast(0)
             val creditBefore = (creditBalance.coerceAtLeast(0) - advancePaidInCurrentActivity).coerceAtLeast(0)
             return (totalReq - totalPaidBefore - creditBefore).coerceAtLeast(0)
         }
@@ -121,26 +121,55 @@ class AttendanceViewModel(
 
         internal fun computePreActivityDebtByScout(
             activityId: String,
+            activityStartDate: Long,
             scouts: List<Scout>,
             subscriptions: List<FinanceSubscription>,
-            transactions: List<FinanceTransaction>
+            transactions: List<FinanceTransaction>,
+            validActivityIds: Set<String>? = null
         ): Map<String, Int> {
-            val prevSubsByScout = subscriptions
-                .filter { it.activityId != activityId }
+            val earlierSubsByScout = subscriptions
+                .filter { sub ->
+                    sub.activityId.isNotBlank() &&
+                        sub.activityId != activityId &&
+                        (validActivityIds == null || sub.activityId in validActivityIds) &&
+                        sub.activityDate < activityStartDate
+                }
                 .groupBy { it.scoutId }
-            val activityTxsByScout = transactions
-                .filter { it.relatedActivityId == activityId && !it.isRolledBack }
-                .groupBy { it.scoutId }
+            val postOrCurrentTxsByScout = transactions
+                .filter { tx ->
+                    !tx.isRolledBack &&
+                        !tx.scoutId.isNullOrBlank() &&
+                        (tx.relatedActivityId == activityId || tx.createdAt >= activityStartDate)
+                }
+                .groupBy { it.scoutId.orEmpty() }
             return scouts.associate { scout ->
-                val scoutTxs = activityTxsByScout[scout.id].orEmpty()
+                val earlierSubs = earlierSubsByScout[scout.id].orEmpty()
+                val earlierActivityIds = earlierSubs.map { it.activityId }.toSet()
+                val scoutTxs = postOrCurrentTxsByScout[scout.id].orEmpty()
                 val debtPaid = scoutTxs
                     .filter { it.type == FinanceTransactionType.DEBT_PAYMENT }
-                    .sumOf { it.amount }
+                    .sumOf { tx ->
+                        if (tx.allocationBreakdown.isNotEmpty()) {
+                            tx.allocationBreakdown
+                                .filterKeys { it in earlierActivityIds }
+                                .values
+                                .sum()
+                        } else if (
+                            tx.relatedActivityId in earlierActivityIds ||
+                            tx.relatedActivityId == activityId ||
+                            tx.relatedActivityId.isNullOrBlank() ||
+                            tx.createdAt >= activityStartDate
+                        ) {
+                            tx.amount
+                        } else {
+                            0
+                        }
+                    }
                 val advancePaid = scoutTxs
                     .filter { it.type == FinanceTransactionType.ADVANCE_PAYMENT }
                     .sumOf { it.amount }
                 scout.id to computePreviousNetDebt(
-                    previousSubscriptions = prevSubsByScout[scout.id].orEmpty(),
+                    previousSubscriptions = earlierSubs,
                     creditBalance = scout.creditBalance,
                     debtPaidInCurrentActivity = debtPaid,
                     advancePaidInCurrentActivity = advancePaid
@@ -760,11 +789,12 @@ class AttendanceViewModel(
     }
 
     /**
-     * حساب الديون السابقة الصافية للشبل من كافة الأنشطة باستثناء النشاط الحالي وفق القاعدة الموحدة
+     * حساب الديون السابقة الصافية للشبل من الأنشطة الأقدم فقط من النشاط الحالي وفق القاعدة الموحدة
      */
     private suspend fun calculatePreviousDebt(
         scoutId: String,
         currentActivityId: String,
+        currentActivityStartDate: Long,
         creditBalance: Int,
         debtPaidInCurrentActivity: Int = 0,
         advancePaidInCurrentActivity: Int = 0
@@ -772,7 +802,7 @@ class AttendanceViewModel(
         if (financeRepository == null) return 0
         return try {
             val prevSubs = financeRepository.observeSubscriptionsForScout(scoutId).first()
-                .filter { it.activityId != currentActivityId }
+                .filter { it.activityId != currentActivityId && it.activityDate < currentActivityStartDate }
             computePreviousNetDebt(
                 previousSubscriptions = prevSubs,
                 creditBalance = creditBalance,
@@ -831,6 +861,7 @@ class AttendanceViewModel(
         val prevDebt = calculatePreviousDebt(
             scoutId = scout.id,
             currentActivityId = activity.id,
+            currentActivityStartDate = activity.startDate,
             creditBalance = scout.creditBalance,
             debtPaidInCurrentActivity = debtPaid,
             advancePaidInCurrentActivity = advancePaid
@@ -1050,7 +1081,13 @@ class AttendanceViewModel(
                         .groupBy { it.scoutId }
 
                     val paidByScoutMap = computePaidByScoutForActivity(activity.id, allSubscriptions, allTransactions)
-                    val preActivityDebtMap = computePreActivityDebtByScout(activity.id, sortedScouts, allSubscriptions, allTransactions)
+                    val preActivityDebtMap = computePreActivityDebtByScout(
+                        activityId = activity.id,
+                        activityStartDate = activity.startDate,
+                        scouts = sortedScouts,
+                        subscriptions = allSubscriptions,
+                        transactions = allTransactions
+                    )
 
                     for (scout in sortedScouts) {
                         val existingStatus = existingMap[scout.id]
@@ -2088,6 +2125,10 @@ class AttendanceViewModel(
         val preActivityDebtByScout: Map<String, Int>
     )
 
+    /**
+     * Archived scouts are not included in the attendance form; they are filtered out upstream
+     * by ScoutRepository.observeScouts().filter { it.isActive }.
+     */
     internal suspend fun prepareAttendanceFormExportData(
         activity: Activity,
         sortedScouts: List<Scout>
@@ -2128,6 +2169,7 @@ class AttendanceViewModel(
         val paidByScout = computePaidByScoutForActivity(activity.id, allSubscriptions, allTransactions)
         val preActivityDebtByScout = computePreActivityDebtByScout(
             activityId = activity.id,
+            activityStartDate = activity.startDate,
             scouts = sortedScouts,
             subscriptions = allSubscriptions,
             transactions = allTransactions

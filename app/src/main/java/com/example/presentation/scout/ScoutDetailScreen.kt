@@ -1261,10 +1261,17 @@ private fun ScoutHobbyBadgesSummaryCard(
     }
 }
 
+internal fun shouldShowCoveredByCreditBadge(
+    debt: com.example.domain.finance.ScoutDebt?,
+    creditBalance: Int,
+    unpaidSubscriptionsCount: Int
+): Boolean = debt == null && creditBalance > 0 && unpaidSubscriptionsCount > 0
+
 /**
  * بطاقة ملخص الديون المالية للشبل (ScoutDebtSummaryCard)
  * بطاقة قابلة للطي تعرض إجمالي الديون وقائمة بالأنشطة غير المسددة.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScoutDebtSummaryCard(
     debt: com.example.domain.finance.ScoutDebt?,
@@ -1284,6 +1291,12 @@ private fun ScoutDebtSummaryCard(
     val remainingCredit = (creditBalance.coerceAtLeast(0) - grossUnpaid).coerceAtLeast(0)
     val hasSubscriptions = subscriptions.isNotEmpty()
     val unpaidSubs = subscriptions.filter { it.debtAmount > 0 }
+    val unpaidSubscriptionsCount = unpaidSubs.size
+    val showCoveredByCreditBadge = shouldShowCoveredByCreditBadge(
+        debt = debt,
+        creditBalance = creditBalance,
+        unpaidSubscriptionsCount = unpaidSubscriptionsCount
+    )
     val sortedSubs = remember(subscriptions) {
         subscriptions.sortedWith(
             compareByDescending<com.example.domain.finance.FinanceSubscription> { it.debtAmount > 0 }
@@ -1407,29 +1420,52 @@ private fun ScoutDebtSummaryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Payments,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "الرصيد المقدم:",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = String.format(com.example.presentation.common.AppLocale.AR_DZ, "%d دج", creditBalance),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("scout_credit_balance_text")
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Payments,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "الرصيد المقدم:",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = String.format(com.example.presentation.common.AppLocale.AR_DZ, "%d دج", creditBalance),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("scout_credit_balance_text")
+                            )
+                        }
+
+                        if (showCoveredByCreditBadge) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .testTag("covered_by_credit_badge")
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.scout_debt_covered_by_credit_badge),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
 
                     if (isMainLeader) {

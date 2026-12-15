@@ -1,6 +1,7 @@
 package com.example.data.finance
 
 import com.example.data.common.CompositeServerResultNotifier
+import com.example.data.common.DataLoadErrorReporter
 import com.example.data.common.attachServerResultListeners
 import com.example.data.common.singleShotResultCallback
 import com.example.data.firestore.safeInt
@@ -50,6 +51,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -65,13 +67,43 @@ class FinanceRepositoryImpl(
     private val scoutDataSource: ScoutFirestoreDataSource,
     private val activityLogDataSource: ActivityLogDataSource,
     private val authRepository: AuthRepository,
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val errorReporter: DataLoadErrorReporter? = null
 ) : FinanceRepository {
+
+    internal data class ValidActivityIdsState(
+        val isLoaded: Boolean = false,
+        val ids: Set<String> = emptySet(),
+        val hasError: Boolean = false
+    ) {
+        fun onSnapshot(newIds: Set<String>): ValidActivityIdsState = ValidActivityIdsState(
+            isLoaded = true,
+            ids = newIds,
+            hasError = false
+        )
+
+        fun onError(): ValidActivityIdsState = ValidActivityIdsState(
+            isLoaded = isLoaded,
+            ids = if (isLoaded) ids else emptySet(),
+            hasError = true
+        )
+    }
 
     companion object {
         internal const val SEVEN_DAYS_MILLIS = ActivityDeletionGuard.SEVEN_DAYS_MILLIS
         internal const val MESSAGE_FINANCIAL_EDIT_LOCKED =
             "لا يمكن تعديل التحصيلات المالية لنشاط مضى عليه أكثر من أسبوع."
+        internal const val MESSAGE_VALID_ACTIVITIES_CHECK_FAILED =
+            "تعذر التحقق من الأنشطة الصالحة. تأكد من الاتصال ثم أعد المحاولة."
+
+        internal fun validateValidActivityIdsForWrite(
+            state: ValidActivityIdsState
+        ): Result<Set<String>> {
+            if (!state.isLoaded || state.hasError) {
+                return Result.failure(IllegalStateException(MESSAGE_VALID_ACTIVITIES_CHECK_FAILED))
+            }
+            return Result.success(state.ids)
+        }
 
         internal fun isFinancialEditLocked(
             activityDate: Long,
@@ -900,8 +932,17 @@ class FinanceRepositoryImpl(
                 val now = System.currentTimeMillis()
 
                 val cachedSubs = if (amountToPay > 0) {
-                    observeSubscriptionsForScout(scoutId).first()
-                        .filter { it.paidAmount < it.requiredAmount && it.debtAmount > 0 }
+                    val validActivityIds = resolveValidActivityIdsForWrite().getOrElse { error ->
+                        safeOnServerResult?.invoke(Result.failure(error))
+                        return Result.failure(error)
+                    }
+                    dataSource.observeSubscriptionsForScout(scoutId).first()
+                        .filter {
+                            it.activityId.isNotBlank() &&
+                                it.activityId in validActivityIds &&
+                                it.paidAmount < it.requiredAmount &&
+                                it.debtAmount > 0
+                        }
                         .sortedBy { it.activityDate }
                 } else {
                     emptyList()
@@ -1064,7 +1105,10 @@ class FinanceRepositoryImpl(
                 return Result.success(Unit)
             }
 
-            val validActivityIds = observeValidActivityIds(unitId = null).first()
+            val validActivityIds = resolveValidActivityIdsForWrite().getOrElse { error ->
+                safeOnServerResult?.invoke(Result.failure(error))
+                return Result.failure(error)
+            }
             val candidateRefs = dataSource.getSubscriptionReferencesForScout(scoutId)
                 .filter { (_, sub) ->
                     sub.activityId.isNotBlank() &&
@@ -1193,9 +1237,15 @@ class FinanceRepositoryImpl(
         }
         return try {
             if (!awaitServer) {
-                val cachedSubs = observeSubscriptionsForScout(scoutId).first()
+                val validActivityIds = resolveValidActivityIdsForWrite().getOrElse { error ->
+                    safeOnServerResult?.invoke(Result.failure(error))
+                    return Result.failure(error)
+                }
+                val cachedSubs = dataSource.observeSubscriptionsForScout(scoutId).first()
                     .filter {
-                        it.paidAmount > 0 &&
+                        it.activityId.isNotBlank() &&
+                            it.activityId in validActivityIds &&
+                            it.paidAmount > 0 &&
                             (excludeActivityId.isNullOrBlank() || it.activityId != excludeActivityId)
                     }
                     .sortedBy { it.activityDate }
@@ -1265,7 +1315,10 @@ class FinanceRepositoryImpl(
                 return Result.success(Unit)
             }
 
-            val validActivityIds = observeValidActivityIds(unitId = null).first()
+            val validActivityIds = resolveValidActivityIdsForWrite().getOrElse { error ->
+                safeOnServerResult?.invoke(Result.failure(error))
+                return Result.failure(error)
+            }
             val candidateRefs = dataSource.getSubscriptionReferencesForScout(scoutId)
                 .filter { (_, sub) ->
                     sub.activityId.isNotBlank() &&
@@ -1511,9 +1564,15 @@ class FinanceRepositoryImpl(
             when (transaction.type) {
                 FinanceTransactionType.DEBT_PAYMENT -> {
                     if (transaction.amount > 0 && scoutId.isNotBlank()) {
-                        val cachedSubs = observeSubscriptionsForScout(scoutId).first()
+                        val validActivityIds = resolveValidActivityIdsForWrite().getOrElse { error ->
+                            safeOnServerResult?.invoke(Result.failure(error))
+                            return Result.failure(error)
+                        }
+                        val cachedSubs = dataSource.observeSubscriptionsForScout(scoutId).first()
                             .filter {
-                                it.paidAmount > 0 &&
+                                it.activityId.isNotBlank() &&
+                                    it.activityId in validActivityIds &&
+                                    it.paidAmount > 0 &&
                                     (excludeActivityId.isNullOrBlank() || it.activityId != excludeActivityId)
                             }
                             .sortedBy { it.activityDate }
@@ -2129,7 +2188,8 @@ class FinanceRepositoryImpl(
     // Computed (الإحصائيات والملخصات المحسوبة)
     // =============================================================
 
-    private fun observeValidActivityIds(unitId: String?): Flow<Set<String>> = callbackFlow {
+    internal fun observeValidActivityIdsState(unitId: String?): Flow<ValidActivityIdsState> = callbackFlow {
+        var currentState = ValidActivityIdsState()
         val baseQuery = if (!unitId.isNullOrBlank()) {
             firestore.collection("activities").whereEqualTo("unitId", unitId)
         } else {
@@ -2138,13 +2198,28 @@ class FinanceRepositoryImpl(
         val listenerRegistration = baseQuery
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    trySend(emptySet())
+                    Log.w("FinanceRepo", "Failed loading valid activity IDs", error)
+                    errorReporter?.report("activities", error)
+                    currentState = currentState.onError()
+                    trySend(currentState)
                     return@addSnapshotListener
                 }
+                errorReporter?.clear("activities")
                 val ids = snapshot?.documents?.map { it.id }?.toSet() ?: emptySet()
-                trySend(ids)
+                currentState = currentState.onSnapshot(ids)
+                trySend(currentState)
             }
         awaitClose { listenerRegistration.remove() }
+    }
+
+    private fun observeValidActivityIds(unitId: String?): Flow<Set<String>> =
+        observeValidActivityIdsState(unitId)
+            .filter { it.isLoaded }
+            .map { it.ids }
+
+    private suspend fun resolveValidActivityIdsForWrite(): Result<Set<String>> {
+        val state = observeValidActivityIdsState(unitId = null).first()
+        return validateValidActivityIdsForWrite(state)
     }
 
     override fun observeSummary(): Flow<FinanceSummary> {
