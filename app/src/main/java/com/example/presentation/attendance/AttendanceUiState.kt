@@ -51,7 +51,9 @@ data class AttendanceEntryUiState(
     val canPay: Boolean = false,
     val snackbarMessage: String? = null,
     val failedSaveCount: Int = 0,
-    val failedSaveError: String? = null
+    val failedSaveError: String? = null,
+    val pendingStatusChange: AttendanceStatus? = null,
+    val statusChangeWarningAmount: Int = 0
 ) {
     val currentScoutDebt: Int
         get() = previousDebtRequired

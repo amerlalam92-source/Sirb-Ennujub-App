@@ -136,7 +136,7 @@ fun AttendanceEntryScreen(
     var showFinishDialog by remember { mutableStateOf(false) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var pendingStatusChange by remember { mutableStateOf<AttendanceStatus?>(null) }
+    var pendingAbsentToPresentStatus by remember { mutableStateOf<AttendanceStatus?>(null) }
     var showAbsentToPresentWarning by remember { mutableStateOf(false) }
 
     LaunchedEffect(activityId) {
@@ -426,7 +426,7 @@ fun AttendanceEntryScreen(
                                             if (isEditable) {
                                                 val existing = state.currentStatus
                                                 if (existing != null && existing.isAbsent && newStatus.isPresentOrLate) {
-                                                    pendingStatusChange = newStatus
+                                                    pendingAbsentToPresentStatus = newStatus
                                                     showAbsentToPresentWarning = true
                                                 } else {
                                                     viewModel.onSelectStatus(newStatus)
@@ -610,11 +610,11 @@ fun AttendanceEntryScreen(
     }
 
     // حوار تأكيد تغيير الحالة من غياب إلى حضور
-    if (showAbsentToPresentWarning && pendingStatusChange != null) {
+    if (showAbsentToPresentWarning && pendingAbsentToPresentStatus != null) {
         AppAlertDialog(
             onDismissRequest = {
                 showAbsentToPresentWarning = false
-                pendingStatusChange = null
+                pendingAbsentToPresentStatus = null
             },
             title = {
                 Text(
@@ -631,9 +631,9 @@ fun AttendanceEntryScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        pendingStatusChange?.let { viewModel.onSelectStatus(it) }
+                        pendingAbsentToPresentStatus?.let { viewModel.onSelectStatus(it) }
                         showAbsentToPresentWarning = false
-                        pendingStatusChange = null
+                        pendingAbsentToPresentStatus = null
                     },
                     modifier = Modifier.testTag("confirm_absent_to_present_btn")
                 ) {
@@ -644,8 +644,52 @@ fun AttendanceEntryScreen(
                 TextButton(
                     onClick = {
                         showAbsentToPresentWarning = false
-                        pendingStatusChange = null
+                        pendingAbsentToPresentStatus = null
                     }
+                ) {
+                    Text(stringResource(id = R.string.cancel_action))
+                }
+            },
+            shape = RoundedCornerShape(16.dp)
+        )
+    }
+
+    // حوار تحذير حذف الدفعة عند تغيير الحالة من حضور مدفوع إلى غائب
+    if (state.pendingStatusChange != null) {
+        AppAlertDialog(
+            onDismissRequest = { viewModel.dismissPendingStatusChange() },
+            modifier = Modifier.testTag("status_change_warning_dialog"),
+            title = {
+                Text(
+                    text = stringResource(id = R.string.status_change_warning_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        id = R.string.status_change_warning_message_format,
+                        state.statusChangeWarningAmount
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.confirmPendingStatusChange() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("status_change_warning_confirm")
+                ) {
+                    Text(stringResource(id = R.string.confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.dismissPendingStatusChange() },
+                    modifier = Modifier.testTag("status_change_warning_cancel")
                 ) {
                     Text(stringResource(id = R.string.cancel_action))
                 }

@@ -52,6 +52,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+internal fun shouldShowStatusChangeWarning(
+    currentStatus: AttendanceStatus?,
+    newStatus: AttendanceStatus,
+    todayPaid: Int,
+    previousDebtPaid: Int
+): Boolean {
+    if (currentStatus == null) return false
+    if (!currentStatus.isPresentOrLate) return false
+    if (newStatus.isPresentOrLate) return false
+    return todayPaid > 0 || previousDebtPaid > 0
+}
+
 /**
  * نموذج العرض لتسجيل الحضور الكشفي (Attendance ViewModel)
  * يدير معالج الحضور المتسلسل (Wizard)، الحفظ الفوري، الإدخال السريع، وتوزيع المدفوعات والديون السابقة تلقائياً.
@@ -962,7 +974,9 @@ class AttendanceViewModel(
                 todaySubPaid = draft?.todaySubPaid ?: 0,
                 totalPaidToday = draft?.totalPaid ?: 0,
                 overpaymentCredit = draft?.overpaymentCredit ?: 0,
-                quickInputAmount = ""
+                quickInputAmount = "",
+                pendingStatusChange = null,
+                statusChangeWarningAmount = 0
             )
         }
 
@@ -1184,13 +1198,62 @@ class AttendanceViewModel(
     }
 
     /**
-     * تسجيل حالة حضور الشبل الحالي وتحديث المبلغ المطلوب آلياً وإعادة توزيع المدفوعات
+     * تسجيل حالة حضور الشبل الحالي مع التحقق أولاً من وجود دفعة مالية قبل التحويل إلى غائب
      */
     fun onSelectStatus(status: AttendanceStatus) {
-        val currentScout = _entryUiState.value.currentScout ?: return
-        val activity = _entryUiState.value.activity
+        val state = _entryUiState.value
+        if (state.currentScout == null) return
+        if (
+            shouldShowStatusChangeWarning(
+                currentStatus = state.currentStatus,
+                newStatus = status,
+                todayPaid = state.todaySubPaid,
+                previousDebtPaid = state.previousDebtPaid
+            )
+        ) {
+            val amountToBeDeleted = state.todaySubPaid + state.previousDebtPaid
+            _entryUiState.update {
+                it.copy(
+                    pendingStatusChange = status,
+                    statusChangeWarningAmount = amountToBeDeleted
+                )
+            }
+            return
+        }
+        applyStatusChange(status)
+    }
+
+    fun confirmPendingStatusChange() {
+        val pending = _entryUiState.value.pendingStatusChange ?: return
+        _entryUiState.update {
+            it.copy(
+                pendingStatusChange = null,
+                statusChangeWarningAmount = 0
+            )
+        }
+        applyStatusChange(pending)
+    }
+
+    fun dismissPendingStatusChange() {
+        _entryUiState.update {
+            it.copy(
+                pendingStatusChange = null,
+                statusChangeWarningAmount = 0
+            )
+        }
+    }
+
+    private fun applyStatusChange(status: AttendanceStatus) {
+        val stateBefore = _entryUiState.value
+        val currentScout = stateBefore.currentScout ?: return
+        val activity = stateBefore.activity
         val trainingMeeting = activity?.let { isTrainingMeeting(it) } ?: true
         val canPay = computeCanPay(trainingMeeting, status)
+        val key = activity?.let { scoutSessionKey(it.id, currentScout.id) }
+        val hadSavedOrSessionPayment = stateBefore.todaySubPaid > 0 ||
+            stateBefore.previousDebtPaid > 0 ||
+            stateBefore.overpaymentCredit > 0 ||
+            (key != null && (persistedFinanceSignature.containsKey(key) || key in scoutsWithReversibleTxs))
 
         val cachedRequired = if (activity != null && activity.collectSubscriptions) {
             computeRequiredAmountFromCache(activity, trainingMeeting, status)
@@ -1210,7 +1273,9 @@ class AttendanceViewModel(
                 previousDebtPaid = 0,
                 totalPaidToday = 0,
                 overpaymentCredit = 0,
-                quickInputAmount = ""
+                quickInputAmount = "",
+                pendingStatusChange = null,
+                statusChangeWarningAmount = 0
             )
         }
 
@@ -1227,13 +1292,14 @@ class AttendanceViewModel(
         if (activity != null) {
             val stateAfterStatus = _entryUiState.value
             val isFinanceActive = stateAfterStatus.isFinanceSectionVisible && financeRepository != null
+            val shouldSyncFinanceRollback = isFinanceActive && !canPay && hadSavedOrSessionPayment
             enqueueScoutSave(
                 SaveQueueItem.PersistScout(
                     scout = currentScout,
                     activity = activity,
                     status = status,
                     pointsSettings = stateAfterStatus.pointsSettings,
-                    syncFinance = false,
+                    syncFinance = shouldSyncFinanceRollback,
                     todayPaid = 0,
                     prevPaid = 0,
                     todayReq = stateAfterStatus.todaySubRequired,

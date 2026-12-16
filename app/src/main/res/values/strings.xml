@@ -230,6 +230,8 @@
     <string name="action_next">التالي</string>
     <string name="confirm_status_change_title">تغيير حالة الحضور</string>
     <string name="confirm_absent_to_present_message">الشبل مسجل كغائب مسبقاً، هل ترغب في تغيير حالته إلى حاضر؟</string>
+    <string name="status_change_warning_title">تحذير: حذف الدفعة</string>
+    <string name="status_change_warning_message_format">تغيير حالة الحضور إلى \'غائب\' سيؤدي إلى حذف المبلغ المدفوع (%1$d دج) نهائياً. هل تريد المتابعة؟</string>
     <string name="confirm_finish_attendance_title">تأكيد حفظ الحضور</string>
     <string name="confirm_finish_attendance_message">هل أنت متأكد من إنهاء وحفظ سجل الحضور لهذا النشاط؟</string>
 
