@@ -5,6 +5,7 @@ import com.example.data.common.singleShotResultCallback
 import com.example.data.log.ActivityLogDataSource
 import com.example.domain.auth.AuthRepository
 import com.example.domain.common.ScoutSorter
+import com.example.domain.scout.AcademicLevels
 import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutDeletionPolicy
 import com.example.domain.scout.ScoutRepository
@@ -101,6 +102,16 @@ class ScoutRepositoryImpl(
         }
         if (isChanged(old.status, scout.status)) {
             changes.add("الحالة: من '${old.status}' إلى '${scout.status}'")
+        }
+        if (isChanged(old.academicStage, scout.academicStage)) {
+            val oldLabel = AcademicLevels.arabicLabelForStage(old.academicStage)
+            val newLabel = AcademicLevels.arabicLabelForStage(scout.academicStage)
+            changes.add("المرحلة الدراسية: من '$oldLabel' إلى '$newLabel'")
+        }
+        if (isChanged(old.academicLevelCode, scout.academicLevelCode)) {
+            val oldLabel = AcademicLevels.arabicLabelForLevel(old.academicLevelCode)
+            val newLabel = AcademicLevels.arabicLabelForLevel(scout.academicLevelCode)
+            changes.add("المستوى الدراسي: من '$oldLabel' إلى '$newLabel'")
         }
 
         // Dates, Ints, and Lists
