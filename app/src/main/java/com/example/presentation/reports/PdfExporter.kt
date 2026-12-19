@@ -16,6 +16,9 @@ import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.domain.academic.AcademicReportRow
+import com.example.domain.academic.AcademicResultsRules
+import com.example.domain.academic.AcademicResultsSortMode
 import com.example.domain.activity.Activity
 import com.example.domain.activity.ActivityType
 import com.example.domain.auth.Leader
@@ -6744,6 +6747,314 @@ object PdfExporter {
         return activityIds.count { activityId ->
             isAttendedStatusForReport(scoutAttendanceByActivity[activityId])
         }
+    }
+
+    /**
+     * مشاركة ملف PDF لتقرير النتائج الدراسية السنوي
+     */
+    fun shareAcademicResultsPdf(
+        file: File,
+        schoolYear: String,
+        context: Context,
+        terms: CustomTerms = currentTerms ?: CustomTerms()
+    ) {
+        sharePdfFile(
+            file = file,
+            subject = "تقرير النتائج الدراسية - السنة الدراسية $schoolYear — ${terms.groupName} ${terms.unitNameDefinite}",
+            chooserTitle = "مشاركة تقرير النتائج الدراسية كـ PDF",
+            context = context
+        )
+    }
+
+    /**
+     * تصدير تقرير النتائج الدراسية السنوي (A4 أفقي/عمودي RTL مع دعم تعدد الصفحات)
+     * الأعمدة من اليمين إلى اليسار: # | الشبل | المستوى | الفصل 1 | الفصل 2 | الفصل 3 | المعدل السنوي | معدل الشهادة
+     */
+    fun exportAcademicResultsPdf(
+        academicRows: List<AcademicReportRow>,
+        schoolYear: String,
+        context: Context,
+        terms: CustomTerms = currentTerms ?: CustomTerms(),
+        sortMode: AcademicResultsSortMode = AcademicResultsSortMode.ALPHABETICAL
+    ): File {
+        val effectiveTerms = effectiveTerms(terms)
+        val sortedRows = AcademicResultsRules.sortReportRows(academicRows, sortMode)
+
+        val pdfDocument = PdfDocument()
+        val pageWidth = 842 // A4 Landscape for spacious 8-column table
+        val pageHeight = 595
+        val margin = 28f
+        val tableLeft = margin
+        val tableRight = pageWidth - margin
+        val tableWidth = tableRight - tableLeft
+
+        val cairoFont = getCairoTypeface(context)
+        val cairoBold = getBoldCairoTypeface(cairoFont)
+
+        // أبعاد الأعمدة من اليمين إلى اليسار
+        val colNumW = 34f
+        val colNameW = 190f
+        val colLevelW = 120f
+        val colTerm1W = 84f
+        val colTerm2W = 84f
+        val colTerm3W = 84f
+        val colAnnualW = 95f
+        val colCertW = tableWidth - (colNumW + colNameW + colLevelW + colTerm1W + colTerm2W + colTerm3W + colAnnualW)
+
+        // حدود الأعمدة (RTL: العمود الأول أقصى اليمين)
+        val colNumRight = tableRight
+        val colNumLeft = colNumRight - colNumW
+        val colNameRight = colNumLeft
+        val colNameLeft = colNameRight - colNameW
+        val colLevelRight = colNameLeft
+        val colLevelLeft = colLevelRight - colLevelW
+        val colTerm1Right = colLevelLeft
+        val colTerm1Left = colTerm1Right - colTerm1W
+        val colTerm2Right = colTerm1Left
+        val colTerm2Left = colTerm2Right - colTerm2W
+        val colTerm3Right = colTerm2Left
+        val colTerm3Left = colTerm3Right - colTerm3W
+        val colAnnualRight = colTerm3Left
+        val colAnnualLeft = colAnnualRight - colAnnualW
+        val colCertRight = colAnnualLeft
+        val colCertLeft = tableLeft
+
+        val headerRowHeight = 32f
+        val dataRowHeight = 26f
+        val firstPageHeaderTop = 100f
+        val nextPageHeaderTop = 64f
+        val footerReservedHeight = 36f
+
+        val rowsPerFirstPage = ((pageHeight - footerReservedHeight - firstPageHeaderTop - headerRowHeight) / dataRowHeight).toInt().coerceAtLeast(1)
+        val rowsPerNextPage = ((pageHeight - footerReservedHeight - nextPageHeaderTop - headerRowHeight) / dataRowHeight).toInt().coerceAtLeast(1)
+
+        val chunks = mutableListOf<List<AcademicReportRow>>()
+        if (sortedRows.isEmpty()) {
+            chunks.add(emptyList())
+        } else {
+            var idx = 0
+            chunks.add(sortedRows.subList(0, minOf(rowsPerFirstPage, sortedRows.size)))
+            idx += minOf(rowsPerFirstPage, sortedRows.size)
+            while (idx < sortedRows.size) {
+                val end = minOf(idx + rowsPerNextPage, sortedRows.size)
+                chunks.add(sortedRows.subList(idx, end))
+                idx = end
+            }
+        }
+        val totalPages = chunks.size
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(27, 94, 32)
+            textSize = 16f
+            typeface = cairoBold
+            textAlign = Paint.Align.CENTER
+        }
+        val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(70, 70, 70)
+            textSize = 9.5f
+            typeface = cairoFont
+            textAlign = Paint.Align.CENTER
+        }
+        val headerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(27, 94, 32)
+            style = Paint.Style.FILL
+        }
+        val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 10f
+            typeface = cairoBold
+            textAlign = Paint.Align.CENTER
+        }
+        val zebraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(245, 248, 245)
+            style = Paint.Style.FILL
+        }
+        val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(180, 190, 180)
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
+        }
+        val cellTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(33, 33, 33)
+            textSize = 9.5f
+            typeface = cairoFont
+            textAlign = Paint.Align.CENTER
+        }
+        val cellBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(27, 94, 32)
+            textSize = 9.5f
+            typeface = cairoBold
+            textAlign = Paint.Align.CENTER
+        }
+        val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(25, 25, 25)
+            textSize = 9.5f
+            typeface = cairoBold
+            textAlign = Paint.Align.RIGHT
+        }
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.DKGRAY
+            textSize = 8f
+            typeface = cairoFont
+            textAlign = Paint.Align.CENTER
+        }
+
+        val sortLabel = when (sortMode) {
+            AcademicResultsSortMode.ALPHABETICAL -> "أبجدي"
+            AcademicResultsSortMode.BY_AVERAGE -> "حسب المعدل السنوي"
+            AcademicResultsSortMode.BY_LEVEL_AND_AVERAGE -> "حسب المستوى والمعدل"
+        }
+        val dateStr = dateFormatter().format(Date())
+
+        val verticalLines = listOf(
+            colNumLeft,
+            colNameLeft,
+            colLevelLeft,
+            colTerm1Left,
+            colTerm2Left,
+            colTerm3Left,
+            colAnnualLeft
+        )
+
+        var globalIndex = 0
+
+        chunks.forEachIndexed { pageIndex, pageRows ->
+            val pageNumber = pageIndex + 1
+            val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+            val page = pdfDocument.startPage(pageInfo)
+            val canvas = page.canvas
+            canvas.drawColor(Color.WHITE)
+
+            // ترويسة الصفحة
+            if (pageNumber == 1) {
+                drawLogo(canvas, context, left = margin, top = 20f, targetWidth = 48f, targetHeight = 48f)
+                canvas.drawText(
+                    "تقرير النتائج الدراسية - السنة الدراسية $schoolYear",
+                    pageWidth / 2f,
+                    44f,
+                    titlePaint
+                )
+                canvas.drawText(
+                    "${effectiveTerms.groupName} ${effectiveTerms.unitNameDefinite}  |  الترتيب: $sortLabel  |  تاريخ الإصدار: $dateStr",
+                    pageWidth / 2f,
+                    66f,
+                    subtitlePaint
+                )
+                canvas.drawText(
+                    "عدد ${effectiveTerms.scoutPluralDefinite} المشمولين: ${sortedRows.size}  |  ملاحظة: المعدل السنوي يُحسب فقط عند توفر الفصول الثلاثة.",
+                    pageWidth / 2f,
+                    82f,
+                    subtitlePaint
+                )
+            } else {
+                canvas.drawText(
+                    "تقرير النتائج الدراسية - السنة الدراسية $schoolYear (تابع)",
+                    pageWidth / 2f,
+                    38f,
+                    titlePaint
+                )
+            }
+
+            val headerTop = if (pageNumber == 1) firstPageHeaderTop else nextPageHeaderTop
+            val headerBottom = headerTop + headerRowHeight
+
+            // شريط رأس الجدول
+            canvas.drawRect(tableLeft, headerTop, tableRight, headerBottom, headerBgPaint)
+            val headerBaseline = headerTop + headerRowHeight / 2f - (headerTextPaint.descent() + headerTextPaint.ascent()) / 2f
+            canvas.drawText("#", (colNumLeft + colNumRight) / 2f, headerBaseline, headerTextPaint)
+            canvas.drawText(effectiveTerms.scoutSingularDefinite, (colNameLeft + colNameRight) / 2f, headerBaseline, headerTextPaint)
+            canvas.drawText("المستوى", (colLevelLeft + colLevelRight) / 2f, headerBaseline, headerTextPaint)
+            canvas.drawText("الفصل 1", (colTerm1Left + colTerm1Right) / 2f, headerBaseline, headerTextPaint)
+            canvas.drawText("الفصل 2", (colTerm2Left + colTerm2Right) / 2f, headerBaseline, headerTextPaint)
+            canvas.drawText("الفصل 3", (colTerm3Left + colTerm3Right) / 2f, headerBaseline, headerTextPaint)
+            canvas.drawText("المعدل السنوي", (colAnnualLeft + colAnnualRight) / 2f, headerBaseline, headerTextPaint)
+            canvas.drawText("معدل الشهادة", (colCertLeft + colCertRight) / 2f, headerBaseline, headerTextPaint)
+
+            var currentY = headerBottom
+            if (pageRows.isEmpty()) {
+                val emptyBottom = currentY + dataRowHeight * 2f
+                canvas.drawRect(tableLeft, currentY, tableRight, emptyBottom, gridPaint)
+                val emptyBaseline = currentY + dataRowHeight - (cellTextPaint.descent() + cellTextPaint.ascent()) / 2f
+                canvas.drawText("لا توجد بيانات لعرضها.", pageWidth / 2f, emptyBaseline, cellTextPaint)
+            } else {
+                pageRows.forEachIndexed { rowIdx, row ->
+                    globalIndex++
+                    val rowTop = currentY
+                    val rowBottom = rowTop + dataRowHeight
+                    if (rowIdx % 2 == 1) {
+                        canvas.drawRect(tableLeft, rowTop, tableRight, rowBottom, zebraPaint)
+                    }
+                    val baseline = rowTop + dataRowHeight / 2f - (cellTextPaint.descent() + cellTextPaint.ascent()) / 2f
+
+                    fun fmtTerm(v: Double?): String = if (v != null) {
+                        String.format(Locale.US, "%.2f/%d", v, row.maxScale)
+                    } else "—"
+
+                    val annualText = row.annualAverage?.let {
+                        String.format(Locale.US, "%.2f/%d", it, row.maxScale)
+                    } ?: "—"
+
+                    val certText = if (row.isCertificateEligible && row.certificate != null) {
+                        String.format(Locale.US, "%.2f/20", row.certificate)
+                    } else if (row.isCertificateEligible) {
+                        "—"
+                    } else {
+                        "-"
+                    }
+
+                    val levelText = row.levelLabel.ifBlank { "غير محدد" }
+
+                    canvas.drawText(globalIndex.toString(), (colNumLeft + colNumRight) / 2f, baseline, cellTextPaint)
+                    canvas.drawText(
+                        truncateText(row.scout.fullName, colNameW - 14f, namePaint),
+                        colNameRight - 8f,
+                        baseline,
+                        namePaint
+                    )
+                    canvas.drawText(
+                        truncateText(levelText, colLevelW - 10f, cellTextPaint),
+                        (colLevelLeft + colLevelRight) / 2f,
+                        baseline,
+                        cellTextPaint
+                    )
+                    canvas.drawText(fmtTerm(row.term1), (colTerm1Left + colTerm1Right) / 2f, baseline, cellTextPaint)
+                    canvas.drawText(fmtTerm(row.term2), (colTerm2Left + colTerm2Right) / 2f, baseline, cellTextPaint)
+                    canvas.drawText(fmtTerm(row.term3), (colTerm3Left + colTerm3Right) / 2f, baseline, cellTextPaint)
+                    canvas.drawText(annualText, (colAnnualLeft + colAnnualRight) / 2f, baseline, cellBoldPaint)
+                    canvas.drawText(certText, (colCertLeft + colCertRight) / 2f, baseline, cellTextPaint)
+
+                    canvas.drawRect(tableLeft, rowTop, tableRight, rowBottom, gridPaint)
+                    verticalLines.forEach { x ->
+                        canvas.drawLine(x, rowTop, x, rowBottom, gridPaint)
+                    }
+                    currentY = rowBottom
+                }
+            }
+
+            // حدود رأس الجدول وفواصله
+            canvas.drawRect(tableLeft, headerTop, tableRight, headerBottom, gridPaint)
+            verticalLines.forEach { x ->
+                canvas.drawLine(x, headerTop, x, headerBottom, gridPaint)
+            }
+
+            // تذييل الصفحة
+            canvas.drawText(
+                "صفحة $pageNumber من $totalPages — ${effectiveTerms.groupName} ${effectiveTerms.unitNameDefinite}",
+                pageWidth / 2f,
+                pageHeight - 14f,
+                footerPaint
+            )
+
+            pdfDocument.finishPage(page)
+        }
+
+        val safeYear = schoolYear.replace("/", "-")
+        val file = File(PdfCacheCleaner.getReportsDir(context), "academic_results_${safeYear}_${System.currentTimeMillis()}.pdf")
+        FileOutputStream(file).use { outputStream ->
+            pdfDocument.writeTo(outputStream)
+        }
+        pdfDocument.close()
+        return file
     }
 }
 

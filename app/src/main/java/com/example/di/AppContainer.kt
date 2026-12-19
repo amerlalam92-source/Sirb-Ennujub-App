@@ -193,6 +193,10 @@ interface AppContainer {
     val brandingRepository: com.example.domain.settings.BrandingRepository
     val termsRepository: com.example.domain.settings.TermsRepository
     val updateRepository: com.example.domain.update.UpdateRepository
+
+    // النتائج الدراسية (مستقلة عن نظام التقييم الكشفي)
+    val academicResultsRepository: com.example.domain.academic.AcademicResultsRepository
+    val academicResultsViewModelFactory: androidx.lifecycle.ViewModelProvider.Factory
 }
 
 class DefaultAppContainer(
@@ -876,6 +880,30 @@ class DefaultAppContainer(
 
     override val updateRepository: com.example.domain.update.UpdateRepository by lazy {
         com.example.data.update.UpdateRepositoryImpl(firestore)
+    }
+
+    private val academicResultsFirestoreDataSource: com.example.data.academic.AcademicResultsFirestoreDataSource by lazy {
+        com.example.data.academic.AcademicResultsFirestoreDataSource(firestore)
+    }
+
+    private val academicResultsConfigFirestoreDataSource: com.example.data.academic.AcademicResultsConfigFirestoreDataSource by lazy {
+        com.example.data.academic.AcademicResultsConfigFirestoreDataSource(firestore)
+    }
+
+    override val academicResultsRepository: com.example.domain.academic.AcademicResultsRepository by lazy {
+        com.example.data.academic.AcademicResultsRepositoryImpl(
+            resultsDataSource = academicResultsFirestoreDataSource,
+            configDataSource = academicResultsConfigFirestoreDataSource
+        )
+    }
+
+    override val academicResultsViewModelFactory: androidx.lifecycle.ViewModelProvider.Factory by lazy {
+        com.example.presentation.academic.AcademicResultsViewModel.Factory(
+            scoutRepository = scoutRepository,
+            academicResultsRepository = academicResultsRepository,
+            authRepository = authRepository,
+            termsRepository = termsRepository
+        )
     }
 }
 

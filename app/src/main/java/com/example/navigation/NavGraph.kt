@@ -153,6 +153,9 @@ object Routes {
     const val EVALUATION_SCREEN = "evaluation_screen"
     const val EVALUATION_MATRIX = "evaluation_matrix"
 
+    // مسار النتائج الدراسية (مستقل عن التقييم الكشفي)
+    const val ACADEMIC_RESULTS = "academic_results"
+
     // مسارات إدارة القادة والاعتماد
     const val PENDING_APPROVAL = "pending_approval"
     const val LEADER_MANAGEMENT = "leader_management"
@@ -318,6 +321,9 @@ fun ScoutNavGraph(
                 },
                 onNavigateToEvaluationMatrix = {
                     navController.navigate(Routes.EVALUATION_MATRIX)
+                },
+                onNavigateToAcademicResults = {
+                    navController.navigate(Routes.ACADEMIC_RESULTS)
                 },
                 onNavigateToLeaderManagement = {
                     navController.navigate(Routes.LEADER_MANAGEMENT)
@@ -1613,6 +1619,21 @@ fun ScoutNavGraph(
                     navController.navigate(Routes.HOME) {
                         popUpTo(Routes.HOME) { inclusive = true }
                     }
+                }
+            )
+        }
+
+        // =============================================================
+        // مسار النتائج الدراسية (المعدلات الفصلية ومعدل الشهادة)
+        // =============================================================
+        composable(route = Routes.ACADEMIC_RESULTS) {
+            val academicResultsViewModel: com.example.presentation.academic.AcademicResultsViewModel = viewModel(
+                factory = appContainer.academicResultsViewModelFactory
+            )
+            com.example.presentation.academic.AcademicResultsScreen(
+                viewModel = academicResultsViewModel,
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }

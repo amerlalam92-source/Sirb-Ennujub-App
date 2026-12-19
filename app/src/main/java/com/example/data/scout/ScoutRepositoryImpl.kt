@@ -190,13 +190,20 @@ class ScoutRepositoryImpl(
                     .get(Source.SERVER)
                     .await()
                     .isEmpty
+                val hasAcademicResults = !firestore.collection("academic_results")
+                    .whereEqualTo("scoutId", id)
+                    .limit(1)
+                    .get(Source.SERVER)
+                    .await()
+                    .isEmpty
 
                 ScoutDeletionPolicy.LinkedRecordsSummary(
                     hasSubscriptions = hasSubscriptions,
                     hasTransactions = hasTransactions,
                     hasEvaluations = hasEvaluations,
                     hasQuranEnrollment = hasQuranEnrollment,
-                    hasAttendance = hasAttendance
+                    hasAttendance = hasAttendance,
+                    hasAcademicResults = hasAcademicResults
                 )
             } catch (e: CancellationException) {
                 throw e

@@ -76,3 +76,20 @@ fun DocumentSnapshot.safeStringList(field: String): List<String> {
         emptyList()
     }
 }
+
+fun DocumentSnapshot.safeNullableDouble(field: String): Double? {
+    return try {
+        val value = when (val raw = get(field)) {
+            is Number -> raw.toDouble()
+            is String -> raw.trim().replace(',', '.').toDoubleOrNull()
+            else -> null
+        }
+        value?.takeIf { it.isFinite() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+fun DocumentSnapshot.safeDouble(field: String, default: Double = 0.0): Double {
+    return safeNullableDouble(field) ?: default
+}

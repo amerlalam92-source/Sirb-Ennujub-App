@@ -268,4 +268,39 @@ class FirestoreRulesContractTest {
         assertFalse("activityId must stay immutable", "activityId" in keys)
         assertFalse("leaderId must stay immutable", "leaderId" in keys)
     }
+
+    @Test
+    fun `academic results and config rules restrict writes to main leader and validate payload`() {
+        val rules = readFirestoreRules()
+
+        assertTrue("Missing validAcademicResult helper", rules.contains("function validAcademicResult(d)"))
+
+        val configBlock = extractMatchBlock(rules, "match /settings/academic_results_config")
+        assertTrue(
+            "academic_results_config must allow read for approved leaders",
+            configBlock.contains("allow read: if isApprovedLeader();")
+        )
+        assertTrue(
+            "academic_results_config must restrict create/update/delete to main leader",
+            configBlock.contains("allow create, update, delete: if isApprovedMainLeader();")
+        )
+
+        val resultsBlock = extractMatchBlock(rules, "match /academic_results/{docId}")
+        assertTrue(
+            "academic_results must allow read for approved leaders",
+            resultsBlock.contains("allow read: if isApprovedLeader();")
+        )
+        assertTrue(
+            "academic_results must restrict create/update to main leader with validAcademicResult",
+            resultsBlock.contains("allow create, update: if isApprovedMainLeader() && validAcademicResult(request.resource.data);")
+        )
+        assertTrue(
+            "academic_results must restrict delete to main leader",
+            resultsBlock.contains("allow delete: if isApprovedMainLeader();")
+        )
+
+        assertTrue(rules.contains("'maxScale'"))
+        assertTrue(rules.contains("['TERM_1', 'TERM_2', 'TERM_3', 'CERTIFICATE']"))
+        assertTrue(rules.contains("d.updatedBy == request.auth.uid"))
+    }
 }

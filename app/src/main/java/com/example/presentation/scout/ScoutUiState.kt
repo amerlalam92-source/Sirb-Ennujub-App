@@ -58,6 +58,8 @@ data class ScoutFormUiState(
     val guardianRelation: String = Scout.RELATION_FATHER,
     val address: String = "",
     val school: String = "",
+    val academicStage: String = "",
+    val academicLevelCode: String = "",
     val joinYear: Int = AppTimeZone.newCalendar().get(Calendar.YEAR),
     val status: String = Scout.STATUS_ACTIVE,
     val notes: String = "",
@@ -70,5 +72,6 @@ data class ScoutFormUiState(
     @param:StringRes val guardianPhoneError: Int? = null,
     @param:StringRes val guardianRelationError: Int? = null,
     @param:StringRes val joinYearError: Int? = null,
+    @param:StringRes val academicLevelError: Int? = null,
     val generalError: String? = null
 )

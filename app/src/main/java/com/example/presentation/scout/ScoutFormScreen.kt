@@ -78,7 +78,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.common.AppTimeZone
+import com.example.domain.scout.AcademicLevels
 import com.example.domain.scout.Scout
+import com.example.presentation.academic.academicLevelLabelRes
+import com.example.presentation.academic.academicStageLabelRes
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -106,6 +109,8 @@ fun ScoutFormScreen(
     var showBirthDatePicker by remember { mutableStateOf(false) }
     var relationDropdownExpanded by remember { mutableStateOf(false) }
     var joinYearDropdownExpanded by remember { mutableStateOf(false) }
+    var academicStageDropdownExpanded by remember { mutableStateOf(false) }
+    var academicLevelDropdownExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(scoutId) {
         viewModel.initForm(scoutId)
@@ -647,6 +652,131 @@ fun ScoutFormScreen(
                                 unfocusedBorderColor = MaterialTheme.colorScheme.outline
                             )
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // المرحلة الدراسية (اختياري)
+                        ExposedDropdownMenuBox(
+                            expanded = academicStageDropdownExpanded,
+                            onExpandedChange = { academicStageDropdownExpanded = !academicStageDropdownExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = if (formState.academicStage.isBlank()) {
+                                    stringResource(id = R.string.academic_level_unselected)
+                                } else {
+                                    stringResource(id = academicStageLabelRes(formState.academicStage))
+                                },
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(stringResource(id = R.string.academic_stage_label)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.School,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = academicStageDropdownExpanded)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .menuAnchor()
+                                    .fillMaxWidth()
+                                    .testTag("form_academic_stage_dropdown"),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                                )
+                            )
+                            ExposedDropdownMenu(
+                                expanded = academicStageDropdownExpanded,
+                                onDismissRequest = { academicStageDropdownExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(id = R.string.academic_level_unselected)) },
+                                    onClick = {
+                                        viewModel.onFormAcademicStageChanged("")
+                                        academicStageDropdownExpanded = false
+                                    }
+                                )
+                                AcademicLevels.ALL_STAGES.forEach { stage ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(id = academicStageLabelRes(stage))) },
+                                        onClick = {
+                                            viewModel.onFormAcademicStageChanged(stage)
+                                            academicStageDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // المستوى الدراسي (يظهر عند اختيار المرحلة الدراسية)
+                        if (formState.academicStage.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val availableLevels = remember(formState.academicStage) {
+                                AcademicLevels.levelsForStage(formState.academicStage)
+                            }
+                            ExposedDropdownMenuBox(
+                                expanded = academicLevelDropdownExpanded,
+                                onExpandedChange = { academicLevelDropdownExpanded = !academicLevelDropdownExpanded }
+                            ) {
+                                OutlinedTextField(
+                                    value = if (formState.academicLevelCode.isBlank()) {
+                                        stringResource(id = R.string.academic_level_unselected)
+                                    } else {
+                                        stringResource(id = academicLevelLabelRes(formState.academicLevelCode))
+                                    },
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    isError = formState.academicLevelError != null,
+                                    supportingText = formState.academicLevelError?.let { errRes ->
+                                        {
+                                            Text(
+                                                text = stringResource(id = errRes),
+                                                color = MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    },
+                                    label = { Text(stringResource(id = R.string.academic_level_label)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.School,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = academicLevelDropdownExpanded)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .menuAnchor()
+                                        .fillMaxWidth()
+                                        .testTag("form_academic_level_dropdown"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                                    )
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = academicLevelDropdownExpanded,
+                                    onDismissRequest = { academicLevelDropdownExpanded = false }
+                                ) {
+                                    availableLevels.forEach { levelCode ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(id = academicLevelLabelRes(levelCode))) },
+                                            onClick = {
+                                                viewModel.onFormAcademicLevelCodeChanged(levelCode)
+                                                academicLevelDropdownExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(8.dp))
 

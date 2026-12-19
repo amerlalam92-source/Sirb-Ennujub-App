@@ -12,6 +12,7 @@ import com.example.domain.activity.ActivityType
 import com.example.domain.common.AppTimeZone
 import com.example.domain.attendance.ScoutStatistics
 import com.example.domain.attendance.usecases.ComputeScoutStatisticsUseCase
+import com.example.domain.scout.AcademicLevels
 import com.example.domain.scout.DuplicateScoutException
 import com.example.domain.scout.Scout
 import com.example.domain.scout.ScoutRepository
@@ -444,6 +445,8 @@ class ScoutViewModel(
                         guardianRelation = scout.guardianRelation,
                         address = scout.address,
                         school = scout.school,
+                        academicStage = scout.academicStage,
+                        academicLevelCode = scout.academicLevelCode,
                         joinYear = if (scout.joinYear in 2000..currentYear) scout.joinYear else currentYear,
                         status = scout.status,
                         notes = scout.notes,
@@ -515,6 +518,32 @@ class ScoutViewModel(
         _formUiState.update { it.copy(school = school) }
     }
 
+    fun onFormAcademicStageChanged(stage: String) {
+        _formUiState.update { current ->
+            val nextLevel = AcademicLevels.resolveLevelOnStageChange(
+                previousStage = current.academicStage,
+                newStage = stage,
+                currentLevelCode = current.academicLevelCode
+            )
+            current.copy(
+                academicStage = stage,
+                academicLevelCode = nextLevel,
+                academicLevelError = null,
+                generalError = null
+            )
+        }
+    }
+
+    fun onFormAcademicLevelCodeChanged(levelCode: String) {
+        _formUiState.update {
+            it.copy(
+                academicLevelCode = levelCode,
+                academicLevelError = null,
+                generalError = null
+            )
+        }
+    }
+
     fun onFormJoinYearChanged(year: Int) {
         _formUiState.update { it.copy(joinYear = year, joinYearError = null, generalError = null) }
     }
@@ -542,6 +571,7 @@ class ScoutViewModel(
         var phoneErr: Int? = null
         var relationErr: Int? = null
         var joinYearErr: Int? = null
+        var academicLevelErr: Int? = null
 
         // التحقق من الاسم
         if (name.isBlank()) {
@@ -613,6 +643,14 @@ class ScoutViewModel(
             hasError = true
         }
 
+        // التحقق من المستوى الدراسي: إذا حُددت المرحلة يجب اختيار المستوى، وإذا تُرك كلاهما فارغاً فمسموح
+        val academicStage = state.academicStage.trim().uppercase()
+        val academicLevelCode = state.academicLevelCode.trim().uppercase()
+        if (academicStage.isNotBlank() && academicLevelCode.isBlank()) {
+            academicLevelErr = R.string.error_academic_level_required
+            hasError = true
+        }
+
         if (hasError) {
             _formUiState.update {
                 it.copy(
@@ -621,7 +659,8 @@ class ScoutViewModel(
                     birthDateError = birthErr,
                     guardianPhoneError = phoneErr,
                     guardianRelationError = relationErr,
-                    joinYearError = joinYearErr
+                    joinYearError = joinYearErr,
+                    academicLevelError = academicLevelErr
                 )
             }
             return
@@ -648,6 +687,8 @@ class ScoutViewModel(
                     guardianRelation = relation,
                     address = state.address.trim(),
                     school = state.school.trim(),
+                    academicStage = academicStage,
+                    academicLevelCode = if (academicStage.isBlank()) "" else academicLevelCode,
                     joinYear = joinYear,
                     status = state.status,
                     notes = state.notes.trim()

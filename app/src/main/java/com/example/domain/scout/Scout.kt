@@ -18,6 +18,8 @@ data class Scout(
     val guardianRelation: String = RELATION_FATHER, // صلة القرابة (أب، جد، عم، خال، أخ، أخرى)
     val address: String = "", // العنوان
     val school: String = "", // المدرسة
+    val academicStage: String = "", // المرحلة الدراسية: "" | "PRIMARY" | "MIDDLE" | "HIGH"
+    val academicLevelCode: String = "", // رمز المستوى الدراسي: "" | "P2".."P5" | "M1".."M4" | "S1".."S3"
     val joinYear: Int = AppTimeZone.newCalendar().get(Calendar.YEAR), // سنة الالتحاق بالكشافة
     val status: String = STATUS_ACTIVE, // "active" أو "archived"
     val notes: String = "", // ملاحظات
@@ -71,6 +73,14 @@ data class Scout(
         const val RELATION_UNCLE_MATERNAL = "خال"
         const val RELATION_BROTHER = "أخ"
         const val RELATION_OTHER = "أخرى"
+
+        const val STAGE_PRIMARY = AcademicLevels.STAGE_PRIMARY
+        const val STAGE_MIDDLE = AcademicLevels.STAGE_MIDDLE
+        const val STAGE_HIGH = AcademicLevels.STAGE_HIGH
+
+        fun levelsForStage(stage: String): List<String> = AcademicLevels.levelsForStage(stage)
+        fun arabicLabelForLevel(code: String): String = AcademicLevels.arabicLabelForLevel(code)
+        fun maxGradeForStage(stage: String): Int = AcademicLevels.maxGradeForStage(stage)
 
         val GUARDIAN_RELATIONS = listOf(
             RELATION_FATHER,

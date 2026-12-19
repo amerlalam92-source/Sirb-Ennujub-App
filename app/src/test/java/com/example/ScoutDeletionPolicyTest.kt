@@ -37,7 +37,8 @@ class ScoutDeletionPolicyTest {
             ScoutDeletionPolicy.LinkedRecordsSummary(hasTransactions = true),
             ScoutDeletionPolicy.LinkedRecordsSummary(hasEvaluations = true),
             ScoutDeletionPolicy.LinkedRecordsSummary(hasQuranEnrollment = true),
-            ScoutDeletionPolicy.LinkedRecordsSummary(hasAttendance = true)
+            ScoutDeletionPolicy.LinkedRecordsSummary(hasAttendance = true),
+            ScoutDeletionPolicy.LinkedRecordsSummary(hasAcademicResults = true)
         )
         blockedCases.forEach { summary ->
             val res = ScoutDeletionPolicy.validateCanDelete(summary)
@@ -64,7 +65,8 @@ class ScoutDeletionPolicyTest {
             "finance_subscriptions",
             "finance_transactions",
             "evaluations",
-            "scout_quran_enrollment"
+            "scout_quran_enrollment",
+            "academic_results"
         )
         collections.forEach { name ->
             val col = mock(CollectionReference::class.java)
@@ -143,7 +145,7 @@ class ScoutDeletionPolicyTest {
     }
 
     @Test
-    fun `deleteScout proceeds only when all 5 server checks are empty`() = runTest {
+    fun `deleteScout proceeds only when all 6 server checks are empty`() = runTest {
         val dataSource = mock(ScoutFirestoreDataSource::class.java)
         val firestore = mock(FirebaseFirestore::class.java)
         mockScoutServerQueries(firestore)

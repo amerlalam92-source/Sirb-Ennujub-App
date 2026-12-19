@@ -12,18 +12,20 @@ object ScoutDeletionPolicy {
         val hasTransactions: Boolean = false,
         val hasEvaluations: Boolean = false,
         val hasQuranEnrollment: Boolean = false,
-        val hasAttendance: Boolean = false
+        val hasAttendance: Boolean = false,
+        val hasAcademicResults: Boolean = false
     ) {
         val hasAnyLinkedRecord: Boolean
             get() = hasSubscriptions ||
                 hasTransactions ||
                 hasEvaluations ||
                 hasQuranEnrollment ||
-                hasAttendance
+                hasAttendance ||
+                hasAcademicResults
     }
 
     const val MESSAGE_BLOCKED_BY_LINKED_RECORDS =
-        "لا يمكن حذف هذا الشبل نهائياً لوجود سجلات مرتبطة به (حضور أو مالية أو تقييمات أو مدرسة قرآنية). يرجى أرشفة الشبل بدلاً من الحذف للحفاظ على سلامة السجلات."
+        "لا يمكن حذف هذا الشبل نهائياً لوجود سجلات مرتبطة به (حضور أو مالية أو تقييمات أو مدرسة قرآنية أو نتائج دراسية). يرجى أرشفة الشبل بدلاً من الحذف للحفاظ على سلامة السجلات."
 
     const val MESSAGE_SERVER_CHECK_FAILED =
         "تعذر التحقق من سجلات الشبل على الخادم قبل الحذف، يرجى التحقق من اتصال الإنترنت والمحاولة مجدداً أو استخدام خيار الأرشفة."

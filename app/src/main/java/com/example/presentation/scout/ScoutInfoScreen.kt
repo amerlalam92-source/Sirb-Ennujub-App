@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.common.AppTimeZone
 import com.example.domain.scout.Scout
+import com.example.presentation.academic.academicLevelLabelRes
 import com.example.presentation.common.AppLocale
 import java.util.Date
 
@@ -354,6 +355,11 @@ fun ScoutInfoScreen(
                                 icon = Icons.Default.School,
                                 label = replaceCustomWords(stringResource(id = R.string.school_label), terms),
                                 value = scout.school.ifBlank { "غير مسجلة" }
+                            )
+                            InfoItemRow(
+                                icon = Icons.Default.School,
+                                label = stringResource(id = R.string.academic_level_label),
+                                value = stringResource(id = academicLevelLabelRes(scout.academicLevelCode))
                             )
                             InfoItemRow(
                                 icon = Icons.Default.CalendarToday,

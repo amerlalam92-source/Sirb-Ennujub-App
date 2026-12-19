@@ -1234,6 +1234,57 @@
     <string name="legacy_override_input_label">اكتب: تأكيد</string>
     <string name="legacy_override_confirm_word">تأكيد</string>
     <string name="legacy_override_confirm_button">حذف نهائياً</string>
+
+    <!-- النتائج الدراسية (المعدلات الفصلية) -->
+    <string name="academic_results_title">النتائج الدراسية</string>
+    <string name="academic_results_card_desc">متابعة المعدلات الفصلية والسنوية ومعدل الشهادة للأشبال</string>
+    <string name="academic_results_card_badge">المعدلات الفصلية</string>
+    <string name="academic_results_school_year_format">السنة الدراسية: %1$s</string>
+    <string name="academic_results_term1">الفصل الأول</string>
+    <string name="academic_results_term2">الفصل الثاني</string>
+    <string name="academic_results_term3">الفصل الثالث</string>
+    <string name="academic_results_certificate">معدل الشهادة</string>
+    <string name="academic_results_avg_placeholder">المعدل</string>
+    <string name="academic_results_note_placeholder">ملاحظة (اختياري)</string>
+    <string name="academic_results_locked_banner">هذا الفصل مقفل. لا يمكن التعديل.</string>
+    <string name="academic_results_locked_chip">مقفل</string>
+    <string name="academic_results_open_chip">مفتوح</string>
+    <string name="academic_results_open_button">فتح الفصل</string>
+    <string name="academic_results_close_button">إغلاق الفصل</string>
+    <string name="academic_results_empty">لا توجد نتائج بعد.</string>
+    <string name="academic_results_no_eligible_scouts">لا يوجد أشبال في الرابعة متوسط أو الثالثة ثانوي حالياً.</string>
+    <string name="academic_results_invalid_average_format">المعدل يجب أن يكون بين 0 و %1$d</string>
+    <string name="academic_results_certificate_only_m4_s3">معدل الشهادة متاح فقط لأشبال الرابعة متوسط والثالثة ثانوي.</string>
+    <string name="academic_results_print_pdf">طباعة تقرير النتائج</string>
+    <string name="academic_results_sort_alpha">أبجدي</string>
+    <string name="academic_results_sort_avg">حسب المعدل</string>
+    <string name="academic_results_sort_level_avg">حسب المستوى والمعدل</string>
+    <string name="academic_results_sort_title">ترتيب تقرير النتائج</string>
+    <string name="academic_results_edit_title">تعديل النتيجة الدراسية</string>
+    <string name="academic_results_delete_result">حذف النتيجة</string>
+    <string name="academic_results_saved">تم حفظ النتيجة الدراسية</string>
+    <string name="academic_results_deleted">تم حذف النتيجة الدراسية</string>
+    <string name="academic_results_view_only_hint">عرض فقط — التعديل متاح للقائد الرئيسي فقط.</string>
+    <string name="academic_results_pdf_error">تعذر إنشاء تقرير النتائج الدراسية</string>
+    <string name="academic_results_retry">إعادة المحاولة</string>
+    <string name="academic_stage_label">المرحلة الدراسية</string>
+    <string name="academic_level_label">المستوى الدراسي</string>
+    <string name="academic_stage_primary">ابتدائي</string>
+    <string name="academic_stage_middle">متوسط</string>
+    <string name="academic_stage_high">ثانوي</string>
+    <string name="academic_level_p2">الثانية ابتدائي</string>
+    <string name="academic_level_p3">الثالثة ابتدائي</string>
+    <string name="academic_level_p4">الرابعة ابتدائي</string>
+    <string name="academic_level_p5">الخامسة ابتدائي</string>
+    <string name="academic_level_m1">الأولى متوسط</string>
+    <string name="academic_level_m2">الثانية متوسط</string>
+    <string name="academic_level_m3">الثالثة متوسط</string>
+    <string name="academic_level_m4">الرابعة متوسط</string>
+    <string name="academic_level_s1">الأولى ثانوي</string>
+    <string name="academic_level_s2">الثانية ثانوي</string>
+    <string name="academic_level_s3">الثالثة ثانوي</string>
+    <string name="academic_level_unselected">غير محدد</string>
+    <string name="error_academic_level_required">يرجى اختيار المستوى الدراسي عند تحديد المرحلة</string>
 </resources>
 
 

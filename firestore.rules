@@ -37,6 +37,18 @@ service cloud.firestore {
         && d.targetName is string && d.targetName.size() <= 1000 && d.get('details', '') is string && d.get('details', '').size() <= 20000
         && d.get('meta', {}) is map;
     }
+    function validAcademicResult(d) {
+      return d.keys().hasOnly(['id', 'scoutId', 'scoutFullName', 'term', 'schoolYear', 'average', 'maxScale', 'note', 'unitId', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['scoutId', 'term', 'schoolYear', 'average', 'maxScale', 'updatedBy'])
+        && d.scoutId is string && d.scoutId.size() > 0 && d.scoutId.size() <= 200
+        && d.term in ['TERM_1', 'TERM_2', 'TERM_3', 'CERTIFICATE']
+        && d.schoolYear is string && d.schoolYear.size() > 0 && d.schoolYear.size() <= 20
+        && d.average is number && d.average >= 0 && d.average <= 20
+        && d.maxScale is int && (d.maxScale == 10 || d.maxScale == 20)
+        && d.average <= d.maxScale
+        && d.get('note', '') is string && d.get('note', '').size() <= 2000
+        && d.updatedBy == request.auth.uid;
+    }
     match /leaders/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isApprovedLeader());
 
@@ -102,6 +114,10 @@ service cloud.firestore {
       allow delete: if (isSignedIn() && request.auth.uid == uid && !isApprovedMainLeader()) || (isApprovedMainLeader() && request.auth.uid != uid);
     }
     match /settings/app_update { allow read: if isSignedIn(); allow write: if false; }
+    match /settings/academic_results_config {
+      allow read: if isApprovedLeader();
+      allow create, update, delete: if isApprovedMainLeader();
+    }
     match /settings/{docId} {
       allow read: if isApprovedLeader();
       allow create: if (isApprovedLeader() && docId == 'attendance_points') || (isApprovedMainLeader() && docId in ['branding', 'custom_terms']);
@@ -166,6 +182,11 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['criteriaScores', 'penaltyAmount', 'penaltyReason', 'testedAmount', 'createdAt', 'leaderName', 'unitId', 'id']);
         
       allow delete: if isApprovedLeader() && resource.data.leaderId == request.auth.uid;
+    }
+    match /academic_results/{docId} {
+      allow read: if isApprovedLeader();
+      allow create, update: if isApprovedMainLeader() && validAcademicResult(request.resource.data);
+      allow delete: if isApprovedMainLeader();
     }
     match /{document=**} { allow read, write: if false; }
   }
