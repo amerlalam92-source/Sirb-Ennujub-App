@@ -16,6 +16,7 @@ import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.domain.academic.AcademicReportHelpers
 import com.example.domain.academic.AcademicReportRow
 import com.example.domain.academic.AcademicResultsRules
 import com.example.domain.academic.AcademicResultsSortMode
@@ -6791,15 +6792,24 @@ object PdfExporter {
         val cairoFont = getCairoTypeface(context)
         val cairoBold = getBoldCairoTypeface(cairoFont)
 
-        // أبعاد الأعمدة من اليمين إلى اليسار
+        val hasCertificateColumn = AcademicReportHelpers.shouldShowCertificateColumn(sortedRows)
+        val columnCount = if (hasCertificateColumn) 8 else 7
+
+        // أبعاد الأعمدة من اليمين إلى اليسار (تتغير ديناميكياً حسب وجود عمود معدل الشهادة: 8 أو 7 أعمدة)
         val colNumW = 34f
-        val colNameW = 190f
-        val colLevelW = 120f
-        val colTerm1W = 84f
-        val colTerm2W = 84f
-        val colTerm3W = 84f
-        val colAnnualW = 95f
-        val colCertW = tableWidth - (colNumW + colNameW + colLevelW + colTerm1W + colTerm2W + colTerm3W + colAnnualW)
+        val colNameW = if (columnCount == 8) 190f else 220f
+        val colLevelW = if (columnCount == 8) 120f else 135f
+        val colTerm1W = if (columnCount == 8) 84f else 95f
+        val colTerm2W = if (columnCount == 8) 84f else 95f
+        val colTerm3W = if (columnCount == 8) 84f else 95f
+        val colAnnualW = if (columnCount == 8) {
+            95f
+        } else {
+            tableWidth - (colNumW + colNameW + colLevelW + colTerm1W + colTerm2W + colTerm3W)
+        }
+        val colCertW = if (columnCount == 8) {
+            tableWidth - (colNumW + colNameW + colLevelW + colTerm1W + colTerm2W + colTerm3W + colAnnualW)
+        } else 0f
 
         // حدود الأعمدة (RTL: العمود الأول أقصى اليمين)
         val colNumRight = tableRight
@@ -6815,8 +6825,8 @@ object PdfExporter {
         val colTerm3Right = colTerm2Left
         val colTerm3Left = colTerm3Right - colTerm3W
         val colAnnualRight = colTerm3Left
-        val colAnnualLeft = colAnnualRight - colAnnualW
-        val colCertRight = colAnnualLeft
+        val colAnnualLeft = if (hasCertificateColumn) colAnnualRight - colAnnualW else tableLeft
+        val colCertRight = if (hasCertificateColumn) colAnnualLeft else tableLeft
         val colCertLeft = tableLeft
 
         val headerRowHeight = 32f
@@ -6901,20 +6911,23 @@ object PdfExporter {
 
         val sortLabel = when (sortMode) {
             AcademicResultsSortMode.ALPHABETICAL -> "أبجدي"
-            AcademicResultsSortMode.BY_AVERAGE -> "حسب المعدل السنوي"
+            AcademicResultsSortMode.BY_AVERAGE -> "حسب المعدل"
             AcademicResultsSortMode.BY_LEVEL_AND_AVERAGE -> "حسب المستوى والمعدل"
+            AcademicResultsSortMode.BY_LEVEL_AND_GENERAL_AVERAGE -> "حسب المستوى والمعدل العام"
         }
         val dateStr = dateFormatter().format(Date())
 
-        val verticalLines = listOf(
-            colNumLeft,
-            colNameLeft,
-            colLevelLeft,
-            colTerm1Left,
-            colTerm2Left,
-            colTerm3Left,
-            colAnnualLeft
-        )
+        val verticalLines = buildList {
+            add(colNumLeft)
+            add(colNameLeft)
+            add(colLevelLeft)
+            add(colTerm1Left)
+            add(colTerm2Left)
+            add(colTerm3Left)
+            if (hasCertificateColumn) {
+                add(colAnnualLeft)
+            }
+        }
 
         var globalIndex = 0
 
@@ -6968,7 +6981,9 @@ object PdfExporter {
             canvas.drawText("الفصل 2", (colTerm2Left + colTerm2Right) / 2f, headerBaseline, headerTextPaint)
             canvas.drawText("الفصل 3", (colTerm3Left + colTerm3Right) / 2f, headerBaseline, headerTextPaint)
             canvas.drawText("المعدل السنوي", (colAnnualLeft + colAnnualRight) / 2f, headerBaseline, headerTextPaint)
-            canvas.drawText("معدل الشهادة", (colCertLeft + colCertRight) / 2f, headerBaseline, headerTextPaint)
+            if (hasCertificateColumn) {
+                canvas.drawText("معدل الشهادة", (colCertLeft + colCertRight) / 2f, headerBaseline, headerTextPaint)
+            }
 
             var currentY = headerBottom
             if (pageRows.isEmpty()) {
@@ -7021,7 +7036,9 @@ object PdfExporter {
                     canvas.drawText(fmtTerm(row.term2), (colTerm2Left + colTerm2Right) / 2f, baseline, cellTextPaint)
                     canvas.drawText(fmtTerm(row.term3), (colTerm3Left + colTerm3Right) / 2f, baseline, cellTextPaint)
                     canvas.drawText(annualText, (colAnnualLeft + colAnnualRight) / 2f, baseline, cellBoldPaint)
-                    canvas.drawText(certText, (colCertLeft + colCertRight) / 2f, baseline, cellTextPaint)
+                    if (hasCertificateColumn) {
+                        canvas.drawText(certText, (colCertLeft + colCertRight) / 2f, baseline, cellTextPaint)
+                    }
 
                     canvas.drawRect(tableLeft, rowTop, tableRight, rowBottom, gridPaint)
                     verticalLines.forEach { x ->

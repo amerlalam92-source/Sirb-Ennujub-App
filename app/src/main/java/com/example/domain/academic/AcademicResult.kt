@@ -52,9 +52,10 @@ data class AcademicResultsConfig(
 )
 
 enum class AcademicResultsSortMode {
+    ALPHABETICAL,
     BY_AVERAGE,
     BY_LEVEL_AND_AVERAGE,
-    ALPHABETICAL
+    BY_LEVEL_AND_GENERAL_AVERAGE
 }
 
 /**
@@ -74,8 +75,24 @@ data class AcademicReportRow(
             (term1 + term2 + term3) / 3.0
         } else null
 
+    val lastEnteredTermAverage: Double?
+        get() = when {
+            term3 != null -> term3
+            term2 != null -> term2
+            term1 != null -> term1
+            else -> null
+        }
+
     val isCertificateEligible: Boolean
         get() = AcademicLevels.shouldAllowCertificate(scout)
+}
+
+/**
+ * مساعدات نقية لتقرير النتائج الدراسية (قابلة للاختبار دون تصيير PDF)
+ */
+object AcademicReportHelpers {
+    fun shouldShowCertificateColumn(rows: List<AcademicReportRow>): Boolean =
+        rows.any { AcademicLevels.shouldAllowCertificate(it.scout) }
 }
 
 /**
@@ -131,6 +148,15 @@ object AcademicResultsRules {
         return ValidationOutcome.Valid(maxScale)
     }
 
+    private fun nullLastDesc(a: Double?, b: Double?): Int {
+        return when {
+            a == null && b == null -> 0
+            a == null -> 1
+            b == null -> -1
+            else -> b.compareTo(a)
+        }
+    }
+
     fun sortReportRows(
         rows: List<AcademicReportRow>,
         sortMode: AcademicResultsSortMode
@@ -143,16 +169,8 @@ object AcademicResultsRules {
             }
             AcademicResultsSortMode.BY_AVERAGE -> {
                 rows.sortedWith { a, b ->
-                    val avgA = a.annualAverage
-                    val avgB = b.annualAverage
-                    when {
-                        avgA == null && avgB == null -> ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
-                        avgA == null -> 1
-                        avgB == null -> -1
-                        else -> avgB.compareTo(avgA).let { cmp ->
-                            if (cmp != 0) cmp else ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
-                        }
-                    }
+                    val avgCmp = nullLastDesc(a.lastEnteredTermAverage, b.lastEnteredTermAverage)
+                    if (avgCmp != 0) avgCmp else ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
                 }
             }
             AcademicResultsSortMode.BY_LEVEL_AND_AVERAGE -> {
@@ -160,16 +178,17 @@ object AcademicResultsRules {
                     val orderCmp = AcademicLevels.levelSortOrder(a.scout.academicLevelCode)
                         .compareTo(AcademicLevels.levelSortOrder(b.scout.academicLevelCode))
                     if (orderCmp != 0) return@sortedWith orderCmp
-                    val avgA = a.annualAverage
-                    val avgB = b.annualAverage
-                    when {
-                        avgA == null && avgB == null -> ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
-                        avgA == null -> 1
-                        avgB == null -> -1
-                        else -> avgB.compareTo(avgA).let { cmp ->
-                            if (cmp != 0) cmp else ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
-                        }
-                    }
+                    val avgCmp = nullLastDesc(a.lastEnteredTermAverage, b.lastEnteredTermAverage)
+                    if (avgCmp != 0) avgCmp else ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
+                }
+            }
+            AcademicResultsSortMode.BY_LEVEL_AND_GENERAL_AVERAGE -> {
+                rows.sortedWith { a, b ->
+                    val orderCmp = AcademicLevels.levelSortOrder(a.scout.academicLevelCode)
+                        .compareTo(AcademicLevels.levelSortOrder(b.scout.academicLevelCode))
+                    if (orderCmp != 0) return@sortedWith orderCmp
+                    val avgCmp = nullLastDesc(a.annualAverage, b.annualAverage)
+                    if (avgCmp != 0) avgCmp else ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
                 }
             }
         }

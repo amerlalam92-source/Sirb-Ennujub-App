@@ -163,7 +163,7 @@ class BatchAPBugsTest {
         assertNull(rowC.annualAverage)
 
         val byAvg = AcademicResultsRules.sortReportRows(listOf(rowA, rowC, rowB), AcademicResultsSortMode.BY_AVERAGE)
-        assertEquals(listOf("2", "1", "3"), byAvg.map { it.scout.id })
+        assertEquals(listOf("2", "3", "1"), byAvg.map { it.scout.id })
 
         val byLevelAvg = AcademicResultsRules.sortReportRows(listOf(rowC, rowB, rowA), AcademicResultsSortMode.BY_LEVEL_AND_AVERAGE)
         assertEquals(listOf("1", "2", "3"), byLevelAvg.map { it.scout.id })

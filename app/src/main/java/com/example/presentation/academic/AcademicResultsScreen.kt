@@ -842,7 +842,8 @@ private fun AcademicPdfSortDialog(
     val options = listOf(
         AcademicResultsSortMode.ALPHABETICAL to R.string.academic_results_sort_alpha,
         AcademicResultsSortMode.BY_AVERAGE to R.string.academic_results_sort_avg,
-        AcademicResultsSortMode.BY_LEVEL_AND_AVERAGE to R.string.academic_results_sort_level_avg
+        AcademicResultsSortMode.BY_LEVEL_AND_AVERAGE to R.string.academic_results_sort_level_avg,
+        AcademicResultsSortMode.BY_LEVEL_AND_GENERAL_AVERAGE to R.string.academic_sort_by_level_and_general_average
     )
 
     AppAlertDialog(

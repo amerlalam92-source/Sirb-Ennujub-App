@@ -1259,6 +1259,7 @@
     <string name="academic_results_sort_alpha">أبجدي</string>
     <string name="academic_results_sort_avg">حسب المعدل</string>
     <string name="academic_results_sort_level_avg">حسب المستوى والمعدل</string>
+    <string name="academic_sort_by_level_and_general_average">حسب المستوى والمعدل العام</string>
     <string name="academic_results_sort_title">ترتيب تقرير النتائج</string>
     <string name="academic_results_edit_title">تعديل النتيجة الدراسية</string>
     <string name="academic_results_delete_result">حذف النتيجة</string>
