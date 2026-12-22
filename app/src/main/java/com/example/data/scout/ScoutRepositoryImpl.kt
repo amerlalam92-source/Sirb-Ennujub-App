@@ -129,6 +129,9 @@ class ScoutRepositoryImpl(
         val currentUnitId = scout.unitId ?: old.unitId ?: authRepository.getCurrentLeader()?.unitId
         val preparedScout = scout.copy(
             unitId = currentUnitId,
+            creditBalance = old.creditBalance,
+            createdAt = old.createdAt,
+            createdBy = old.createdBy,
             updatedBy = currentUserId
         )
         val result = dataSource.updateScout(preparedScout)
