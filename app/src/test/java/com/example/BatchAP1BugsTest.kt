@@ -11,6 +11,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentCaptor
+import org.mockito.Mockito.anyMap
+import org.mockito.Mockito.anyString
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
@@ -58,11 +60,25 @@ class BatchAP1BugsTest {
         )
     }
 
-    @Suppress("UNCHECKED_CAST")
     private fun anyScout(): Scout {
         org.mockito.Mockito.any(Scout::class.java)
         return baseScout()
     }
+
+    private fun anyId(): String {
+        anyString()
+        return ""
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun anyFieldsMap(): Map<String, Any?> {
+        anyMap<String, Any?>()
+        return emptyMap()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun fieldsCaptor(): ArgumentCaptor<Map<String, Any?>> =
+        ArgumentCaptor.forClass(Map::class.java as Class<Map<String, Any?>>)
 
     @Test
     fun `updateScout persists when only academicStage and academicLevelCode change`() = runTest {
@@ -71,16 +87,20 @@ class BatchAP1BugsTest {
         val updated = existing.copy(academicStage = "MIDDLE", academicLevelCode = "M1")
 
         `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
-        `when`(dataSource.updateScout(anyScout())).thenReturn(Result.success(Unit))
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
 
         val repo = createRepo(dataSource)
         val result = repo.updateScout(updated)
 
         assertTrue(result.isSuccess)
-        val captor = ArgumentCaptor.forClass(Scout::class.java)
-        verify(dataSource, times(1)).updateScout(captor.capture() ?: baseScout())
-        assertEquals("MIDDLE", captor.value.academicStage)
-        assertEquals("M1", captor.value.academicLevelCode)
+        val captor = fieldsCaptor()
+        verify(dataSource, times(1)).updateScoutFields(
+            anyId(),
+            captor.capture() ?: emptyMap(),
+            anyScout()
+        )
+        assertEquals("MIDDLE", captor.value["academicStage"])
+        assertEquals("M1", captor.value["academicLevelCode"])
     }
 
     @Test
@@ -90,15 +110,19 @@ class BatchAP1BugsTest {
         val updated = existing.copy(academicStage = "MIDDLE")
 
         `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
-        `when`(dataSource.updateScout(anyScout())).thenReturn(Result.success(Unit))
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
 
         val repo = createRepo(dataSource)
         val result = repo.updateScout(updated)
 
         assertTrue(result.isSuccess)
-        val captor = ArgumentCaptor.forClass(Scout::class.java)
-        verify(dataSource, times(1)).updateScout(captor.capture() ?: baseScout())
-        assertEquals("MIDDLE", captor.value.academicStage)
+        val captor = fieldsCaptor()
+        verify(dataSource, times(1)).updateScoutFields(
+            anyId(),
+            captor.capture() ?: emptyMap(),
+            anyScout()
+        )
+        assertEquals("MIDDLE", captor.value["academicStage"])
     }
 
     @Test
@@ -108,15 +132,19 @@ class BatchAP1BugsTest {
         val updated = existing.copy(academicLevelCode = "P4")
 
         `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
-        `when`(dataSource.updateScout(anyScout())).thenReturn(Result.success(Unit))
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
 
         val repo = createRepo(dataSource)
         val result = repo.updateScout(updated)
 
         assertTrue(result.isSuccess)
-        val captor = ArgumentCaptor.forClass(Scout::class.java)
-        verify(dataSource, times(1)).updateScout(captor.capture() ?: baseScout())
-        assertEquals("P4", captor.value.academicLevelCode)
+        val captor = fieldsCaptor()
+        verify(dataSource, times(1)).updateScoutFields(
+            anyId(),
+            captor.capture() ?: emptyMap(),
+            anyScout()
+        )
+        assertEquals("P4", captor.value["academicLevelCode"])
     }
 
     @Test
@@ -131,6 +159,6 @@ class BatchAP1BugsTest {
         val result = repo.updateScout(unchanged)
 
         assertTrue(result.isSuccess)
-        verify(dataSource, never()).updateScout(anyScout())
+        verify(dataSource, never()).updateScoutFields(anyId(), anyFieldsMap(), anyScout())
     }
 }

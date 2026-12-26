@@ -8,9 +8,12 @@ import com.example.domain.scout.Scout
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentCaptor
+import org.mockito.Mockito.anyMap
+import org.mockito.Mockito.anyString
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
@@ -71,8 +74,29 @@ class BatchAP3BugsTest {
         return oldScout()
     }
 
+    private fun anyId(): String {
+        anyString()
+        return ""
+    }
+
+    private fun anyFieldsMap(): Map<String, Any?> {
+        anyMap<String, Any?>()
+        return emptyMap()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun fieldsCaptor(): ArgumentCaptor<Map<String, Any?>> =
+        ArgumentCaptor.forClass(Map::class.java as Class<Map<String, Any?>>)
+
+    private fun assertProtectedFieldsExcluded(fields: Map<String, Any?>) {
+        assertFalse(fields.containsKey("creditBalance"))
+        assertFalse(fields.containsKey("createdAt"))
+        assertFalse(fields.containsKey("createdBy"))
+        assertFalse(fields.containsKey("id"))
+    }
+
     @Test
-    fun `updateScout preserves creditBalance when only notes change`() = runTest {
+    fun `updateScout omits protected fields when only notes change`() = runTest {
         val dataSource = mock(ScoutFirestoreDataSource::class.java)
         val existing = oldScout()
         val formUpdate = existing.copy(
@@ -83,22 +107,28 @@ class BatchAP3BugsTest {
         )
 
         `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
-        `when`(dataSource.updateScout(anyScout())).thenReturn(Result.success(Unit))
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
 
         val repo = createRepo(dataSource)
         val result = repo.updateScout(formUpdate)
 
         assertTrue(result.isSuccess)
-        val captor = ArgumentCaptor.forClass(Scout::class.java)
-        verify(dataSource, times(1)).updateScout(captor.capture() ?: oldScout())
-        assertEquals(100, captor.value.creditBalance)
-        assertEquals(111L, captor.value.createdAt)
-        assertEquals("uid-1", captor.value.createdBy)
-        assertEquals("ملاحظة جديدة", captor.value.notes)
+        val mapCaptor = fieldsCaptor()
+        val scoutCaptor = ArgumentCaptor.forClass(Scout::class.java)
+        verify(dataSource, times(1)).updateScoutFields(
+            anyId(),
+            mapCaptor.capture() ?: emptyMap(),
+            scoutCaptor.capture() ?: oldScout()
+        )
+        assertProtectedFieldsExcluded(mapCaptor.value)
+        assertEquals("ملاحظة جديدة", mapCaptor.value["notes"])
+        assertEquals(100, scoutCaptor.value.creditBalance)
+        assertEquals(111L, scoutCaptor.value.createdAt)
+        assertEquals("uid-1", scoutCaptor.value.createdBy)
     }
 
     @Test
-    fun `updateScout preserves creditBalance when only academicStage changes`() = runTest {
+    fun `updateScout omits protected fields when only academicStage changes`() = runTest {
         val dataSource = mock(ScoutFirestoreDataSource::class.java)
         val existing = oldScout(academicStage = "PRIMARY", academicLevelCode = "P4")
         val formUpdate = existing.copy(
@@ -109,22 +139,28 @@ class BatchAP3BugsTest {
         )
 
         `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
-        `when`(dataSource.updateScout(anyScout())).thenReturn(Result.success(Unit))
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
 
         val repo = createRepo(dataSource)
         val result = repo.updateScout(formUpdate)
 
         assertTrue(result.isSuccess)
-        val captor = ArgumentCaptor.forClass(Scout::class.java)
-        verify(dataSource, times(1)).updateScout(captor.capture() ?: oldScout())
-        assertEquals(100, captor.value.creditBalance)
-        assertEquals(111L, captor.value.createdAt)
-        assertEquals("uid-1", captor.value.createdBy)
-        assertEquals("MIDDLE", captor.value.academicStage)
+        val mapCaptor = fieldsCaptor()
+        val scoutCaptor = ArgumentCaptor.forClass(Scout::class.java)
+        verify(dataSource, times(1)).updateScoutFields(
+            anyId(),
+            mapCaptor.capture() ?: emptyMap(),
+            scoutCaptor.capture() ?: oldScout()
+        )
+        assertProtectedFieldsExcluded(mapCaptor.value)
+        assertEquals("MIDDLE", mapCaptor.value["academicStage"])
+        assertEquals(100, scoutCaptor.value.creditBalance)
+        assertEquals(111L, scoutCaptor.value.createdAt)
+        assertEquals("uid-1", scoutCaptor.value.createdBy)
     }
 
     @Test
-    fun `updateScout preserves creditBalance when only academicLevelCode changes`() = runTest {
+    fun `updateScout omits protected fields when only academicLevelCode changes`() = runTest {
         val dataSource = mock(ScoutFirestoreDataSource::class.java)
         val existing = oldScout(academicStage = "PRIMARY", academicLevelCode = "P3")
         val formUpdate = existing.copy(
@@ -135,22 +171,28 @@ class BatchAP3BugsTest {
         )
 
         `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
-        `when`(dataSource.updateScout(anyScout())).thenReturn(Result.success(Unit))
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
 
         val repo = createRepo(dataSource)
         val result = repo.updateScout(formUpdate)
 
         assertTrue(result.isSuccess)
-        val captor = ArgumentCaptor.forClass(Scout::class.java)
-        verify(dataSource, times(1)).updateScout(captor.capture() ?: oldScout())
-        assertEquals(100, captor.value.creditBalance)
-        assertEquals(111L, captor.value.createdAt)
-        assertEquals("uid-1", captor.value.createdBy)
-        assertEquals("P4", captor.value.academicLevelCode)
+        val mapCaptor = fieldsCaptor()
+        val scoutCaptor = ArgumentCaptor.forClass(Scout::class.java)
+        verify(dataSource, times(1)).updateScoutFields(
+            anyId(),
+            mapCaptor.capture() ?: emptyMap(),
+            scoutCaptor.capture() ?: oldScout()
+        )
+        assertProtectedFieldsExcluded(mapCaptor.value)
+        assertEquals("P4", mapCaptor.value["academicLevelCode"])
+        assertEquals(100, scoutCaptor.value.creditBalance)
+        assertEquals(111L, scoutCaptor.value.createdAt)
+        assertEquals("uid-1", scoutCaptor.value.createdBy)
     }
 
     @Test
-    fun `updateScout preserves creditBalance when address changes`() = runTest {
+    fun `updateScout omits protected fields when address changes`() = runTest {
         val dataSource = mock(ScoutFirestoreDataSource::class.java)
         val existing = oldScout(address = "الجزائر")
         val formUpdate = existing.copy(
@@ -161,38 +203,44 @@ class BatchAP3BugsTest {
         )
 
         `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
-        `when`(dataSource.updateScout(anyScout())).thenReturn(Result.success(Unit))
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
 
         val repo = createRepo(dataSource)
         val result = repo.updateScout(formUpdate)
 
         assertTrue(result.isSuccess)
-        val captor = ArgumentCaptor.forClass(Scout::class.java)
-        verify(dataSource, times(1)).updateScout(captor.capture() ?: oldScout())
-        assertEquals(100, captor.value.creditBalance)
-        assertEquals(111L, captor.value.createdAt)
-        assertEquals("uid-1", captor.value.createdBy)
-        assertEquals("وهران", captor.value.address)
+        val mapCaptor = fieldsCaptor()
+        val scoutCaptor = ArgumentCaptor.forClass(Scout::class.java)
+        verify(dataSource, times(1)).updateScoutFields(
+            anyId(),
+            mapCaptor.capture() ?: emptyMap(),
+            scoutCaptor.capture() ?: oldScout()
+        )
+        assertProtectedFieldsExcluded(mapCaptor.value)
+        assertEquals("وهران", mapCaptor.value["address"])
+        assertEquals(100, scoutCaptor.value.creditBalance)
+        assertEquals(111L, scoutCaptor.value.createdAt)
+        assertEquals("uid-1", scoutCaptor.value.createdBy)
     }
 
     @Test
-    fun `updateScout still invokes dataSource updateScout when at least one field changed`() = runTest {
+    fun `updateScout still invokes dataSource updateScoutFields when at least one field changed`() = runTest {
         val dataSource = mock(ScoutFirestoreDataSource::class.java)
         val existing = oldScout(academicStage = "PRIMARY", academicLevelCode = "P4")
         val formUpdate = existing.copy(academicLevelCode = "P5")
 
         `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
-        `when`(dataSource.updateScout(anyScout())).thenReturn(Result.success(Unit))
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
 
         val repo = createRepo(dataSource)
         val result = repo.updateScout(formUpdate)
 
         assertTrue(result.isSuccess)
-        verify(dataSource, times(1)).updateScout(anyScout())
+        verify(dataSource, times(1)).updateScoutFields(anyId(), anyFieldsMap(), anyScout())
     }
 
     @Test
-    fun `updateScout does NOT invoke dataSource updateScout when nothing changed`() = runTest {
+    fun `updateScout does NOT invoke dataSource updateScoutFields when nothing changed`() = runTest {
         val dataSource = mock(ScoutFirestoreDataSource::class.java)
         val existing = oldScout()
         val unchanged = existing.copy()
@@ -203,6 +251,36 @@ class BatchAP3BugsTest {
         val result = repo.updateScout(unchanged)
 
         assertTrue(result.isSuccess)
-        verify(dataSource, never()).updateScout(anyScout())
+        verify(dataSource, never()).updateScoutFields(anyId(), anyFieldsMap(), anyScout())
+    }
+
+    @Test
+    fun `updateScout omits untouched form fields and unitId when only notes change`() = runTest {
+        val dataSource = mock(ScoutFirestoreDataSource::class.java)
+        val existing = oldScout()
+        val formUpdate = existing.copy(notes = "ملاحظة محدثة")
+
+        `when`(dataSource.getScoutById("scout_1")).thenReturn(existing)
+        `when`(dataSource.updateScoutFields(anyId(), anyFieldsMap(), anyScout())).thenReturn(Result.success(Unit))
+
+        val repo = createRepo(dataSource)
+        val result = repo.updateScout(formUpdate)
+
+        assertTrue(result.isSuccess)
+        val mapCaptor = fieldsCaptor()
+        verify(dataSource, times(1)).updateScoutFields(
+            anyId(),
+            mapCaptor.capture() ?: emptyMap(),
+            anyScout()
+        )
+        val keys = mapCaptor.value.keys
+        assertEquals(setOf("notes", "updatedAt", "updatedBy"), keys)
+        assertFalse(keys.contains("name"))
+        assertFalse(keys.contains("surname"))
+        assertFalse(keys.contains("fullName"))
+        assertFalse(keys.contains("guardianName"))
+        assertFalse(keys.contains("address"))
+        assertFalse(keys.contains("unitId"))
+        assertProtectedFieldsExcluded(mapCaptor.value)
     }
 }

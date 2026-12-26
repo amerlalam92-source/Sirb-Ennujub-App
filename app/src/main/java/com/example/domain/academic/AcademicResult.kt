@@ -148,6 +148,13 @@ object AcademicResultsRules {
         return ValidationOutcome.Valid(maxScale)
     }
 
+    fun normalizedAverage(value: Double?, maxScale: Int): Double? {
+        if (value == null) return null
+        if (!value.isFinite()) return null
+        if (maxScale <= 0) return null
+        return value / maxScale.toDouble()
+    }
+
     private fun nullLastDesc(a: Double?, b: Double?): Int {
         return when {
             a == null && b == null -> 0
@@ -169,7 +176,10 @@ object AcademicResultsRules {
             }
             AcademicResultsSortMode.BY_AVERAGE -> {
                 rows.sortedWith { a, b ->
-                    val avgCmp = nullLastDesc(a.lastEnteredTermAverage, b.lastEnteredTermAverage)
+                    val avgCmp = nullLastDesc(
+                        normalizedAverage(a.lastEnteredTermAverage, a.maxScale),
+                        normalizedAverage(b.lastEnteredTermAverage, b.maxScale)
+                    )
                     if (avgCmp != 0) avgCmp else ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
                 }
             }
@@ -178,7 +188,10 @@ object AcademicResultsRules {
                     val orderCmp = AcademicLevels.levelSortOrder(a.scout.academicLevelCode)
                         .compareTo(AcademicLevels.levelSortOrder(b.scout.academicLevelCode))
                     if (orderCmp != 0) return@sortedWith orderCmp
-                    val avgCmp = nullLastDesc(a.lastEnteredTermAverage, b.lastEnteredTermAverage)
+                    val avgCmp = nullLastDesc(
+                        normalizedAverage(a.lastEnteredTermAverage, a.maxScale),
+                        normalizedAverage(b.lastEnteredTermAverage, b.maxScale)
+                    )
                     if (avgCmp != 0) avgCmp else ScoutSorter.compareNames(a.scout.fullName, b.scout.fullName)
                 }
             }

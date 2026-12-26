@@ -160,6 +160,27 @@ class ScoutFirestoreDataSource(
     }
 
     /**
+     * تحديث جزئي لحقول محددة فقط من وثيقة الشبل لتفادي الكتابة فوق التعديلات المتزامنة
+     */
+    suspend fun updateScoutFields(
+        id: String,
+        fields: Map<String, Any?>,
+        scoutForValidation: Scout
+    ): Result<Unit> {
+        val validation = validateScout(scoutForValidation)
+        if (validation.isFailure) return Result.failure(validation.exceptionOrNull()!!)
+        if (id.isBlank()) return Result.failure(IllegalArgumentException("معرف الشبل مفقود"))
+        if (fields.isEmpty()) return Result.success(Unit)
+
+        return try {
+            collection.document(id).update(fields).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
      * أرشفة شبل بتغيير حالته إلى "archived"
      */
     suspend fun archiveScout(id: String, updatedBy: String = ""): Result<Unit> {

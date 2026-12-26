@@ -71,6 +71,7 @@ class ScoutRepositoryImpl(
         val old = dataSource.getScoutById(scout.id) ?: return Result.failure(Exception("الشبل غير موجود"))
 
         val changes = mutableListOf<String>()
+        val updates = mutableMapOf<String, Any?>()
 
         fun isChanged(oldVal: String?, newVal: String?): Boolean {
             return oldVal?.trim().orEmpty() != newVal?.trim().orEmpty()
@@ -78,48 +79,70 @@ class ScoutRepositoryImpl(
 
         if (isChanged(old.name, scout.name)) {
             changes.add("الاسم: من '${old.name}' إلى '${scout.name}'")
+            updates["name"] = scout.name.trim()
+            updates["fullName"] = scout.fullName
         }
         if (isChanged(old.surname, scout.surname)) {
             changes.add("اللقب: من '${old.surname}' إلى '${scout.surname}'")
+            updates["surname"] = scout.surname.trim()
+            updates["fullName"] = scout.fullName
         }
         if (isChanged(old.guardianName, scout.guardianName)) {
             changes.add("اسم الولي: من '${old.guardianName}' إلى '${scout.guardianName}'")
+            updates["guardianName"] = scout.guardianName.trim()
         }
         if (isChanged(old.guardianPhone, scout.guardianPhone)) {
             changes.add("هاتف الولي: من '${old.guardianPhone}' إلى '${scout.guardianPhone}'")
+            updates["guardianPhone"] = scout.guardianPhone.trim()
         }
         if (isChanged(old.guardianRelation, scout.guardianRelation)) {
             changes.add("صلة القرابة: من '${old.guardianRelation}' إلى '${scout.guardianRelation}'")
+            updates["guardianRelation"] = scout.guardianRelation
         }
         if (isChanged(old.address, scout.address)) {
             changes.add("العنوان: من '${old.address}' إلى '${scout.address}'")
+            updates["address"] = scout.address.trim()
         }
         if (isChanged(old.school, scout.school)) {
             changes.add("المدرسة: من '${old.school}' إلى '${scout.school}'")
+            updates["school"] = scout.school.trim()
         }
         if (isChanged(old.notes, scout.notes)) {
             changes.add("ملاحظات: من '${old.notes}' إلى '${scout.notes}'")
+            updates["notes"] = scout.notes.trim()
         }
         if (isChanged(old.status, scout.status)) {
             changes.add("الحالة: من '${old.status}' إلى '${scout.status}'")
+            updates["status"] = scout.status
         }
         if (isChanged(old.academicStage, scout.academicStage)) {
             val oldLabel = AcademicLevels.arabicLabelForStage(old.academicStage)
             val newLabel = AcademicLevels.arabicLabelForStage(scout.academicStage)
             changes.add("المرحلة الدراسية: من '$oldLabel' إلى '$newLabel'")
+            updates["academicStage"] = scout.academicStage.trim()
         }
         if (isChanged(old.academicLevelCode, scout.academicLevelCode)) {
             val oldLabel = AcademicLevels.arabicLabelForLevel(old.academicLevelCode)
             val newLabel = AcademicLevels.arabicLabelForLevel(scout.academicLevelCode)
             changes.add("المستوى الدراسي: من '$oldLabel' إلى '$newLabel'")
+            updates["academicLevelCode"] = scout.academicLevelCode.trim()
         }
 
         // Dates, Ints, and Lists
-        if (old.birthDate != scout.birthDate) changes.add("تاريخ الميلاد تم تعديله")
-        if (old.joinYear != scout.joinYear) changes.add("سنة الالتحاق: من ${old.joinYear} إلى ${scout.joinYear}")
+        if (old.birthDate != scout.birthDate) {
+            changes.add("تاريخ الميلاد تم تعديله")
+            updates["birthDate"] = scout.birthDate
+        }
+        if (old.joinYear != scout.joinYear) {
+            changes.add("سنة الالتحاق: من ${old.joinYear} إلى ${scout.joinYear}")
+            updates["joinYear"] = scout.joinYear
+        }
         val oldPhones = old.additionalPhones.map { it.trim() }.filter { it.isNotEmpty() }
         val newPhones = scout.additionalPhones.map { it.trim() }.filter { it.isNotEmpty() }
-        if (oldPhones != newPhones) changes.add("أرقام الهواتف الإضافية تم تعديلها")
+        if (oldPhones != newPhones) {
+            changes.add("أرقام الهواتف الإضافية تم تعديلها")
+            updates["additionalPhones"] = newPhones
+        }
 
         // إذا لم يتم تغيير أي حقل، لا يتم حفظ أي شيء في Firestore ولا يسجل أي عملية في سجل الأنشطة
         if (changes.isEmpty()) {
@@ -127,6 +150,11 @@ class ScoutRepositoryImpl(
         }
 
         val currentUnitId = scout.unitId ?: old.unitId ?: authRepository.getCurrentLeader()?.unitId
+        updates["updatedAt"] = System.currentTimeMillis()
+        updates["updatedBy"] = currentUserId
+        if (currentUnitId != old.unitId) {
+            updates["unitId"] = currentUnitId
+        }
         val preparedScout = scout.copy(
             unitId = currentUnitId,
             creditBalance = old.creditBalance,
@@ -134,7 +162,7 @@ class ScoutRepositoryImpl(
             createdBy = old.createdBy,
             updatedBy = currentUserId
         )
-        val result = dataSource.updateScout(preparedScout)
+        val result = dataSource.updateScoutFields(scout.id, updates, preparedScout)
         result.onSuccess {
             val detailsText = changes.joinToString(" | ")
             activityLogDataSource.logActivity(
