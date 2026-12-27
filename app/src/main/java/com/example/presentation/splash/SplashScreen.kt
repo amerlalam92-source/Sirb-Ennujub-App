@@ -31,9 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.auth.AuthRepository
-import com.example.domain.settings.replaceCustomWords
 import com.example.presentation.common.AppLogo
-import com.example.presentation.common.LocalAppTerms
 import kotlinx.coroutines.delay
 
 /**
@@ -48,7 +46,6 @@ fun SplashScreen(
     onNavigateToPendingApproval: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val terms = LocalAppTerms.current
     val scale = remember { Animatable(0.7f) }
     val alpha = remember { Animatable(0f) }
 
@@ -92,11 +89,6 @@ fun SplashScreen(
         }
     }
 
-    val dynamicGroupTitle = replaceCustomWords(
-        "${terms.groupName} ${terms.unitNameDefinite}",
-        terms
-    )
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -114,7 +106,7 @@ fun SplashScreen(
         ) {
             // شعار الفوج الكشفي الرسمي (مخصص من Firebase أو الأيقونة الافتراضية)
             AppLogo(
-                contentDescription = dynamicGroupTitle,
+                contentDescription = stringResource(id = R.string.splash_title),
                 modifier = Modifier
                     .size(200.dp)
                     .clip(CircleShape)
@@ -123,9 +115,9 @@ fun SplashScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            // اسم الوحدة / السرب الديناميكي
+            // اسم الوحدة / السرب
             Text(
-                text = dynamicGroupTitle,
+                text = stringResource(id = R.string.splash_title),
                 style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center
@@ -135,7 +127,7 @@ fun SplashScreen(
 
             // الفوج بوضوح عالٍ في الوضعين الفاتح والداكن
             Text(
-                text = replaceCustomWords(stringResource(id = R.string.splash_subtitle), terms),
+                text = stringResource(id = R.string.splash_subtitle),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
                 textAlign = TextAlign.Center

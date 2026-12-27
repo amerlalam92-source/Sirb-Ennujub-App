@@ -4,19 +4,18 @@
     <string name="scout_group_name">فوج محمد رحال</string>
 
     <!-- شاشة البداية (Splash) -->
-    <string name="splash_title">سرب النُّجُب</string>
-    <string name="splash_subtitle">فوج محمد رحال عموشة</string>
+    <string name="splash_title">الكشافـــة الإسلاميـــة الجزائريـــة</string>
+    <string name="splash_subtitle">إدارة الوحـــدة الكشفيـــة</string>
 
     <!-- شاشة تسجيل الدخول (Login) -->
     <string name="login_title">بوابة القادة</string>
-    <string name="login_subtitle">سجل دخولك لإدارة %1$s والأنشطة</string>
+    <string name="login_subtitle">سجل دخولك لإدارة الوحدة الكشفية</string>
     <string name="email_label">البريد الإلكتروني</string>
     <string name="password_label">كلمة المرور</string>
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="login_button">تسجيل الدخول</string>
     <string name="dont_have_account">ليس لديك حساب؟ أنشئ حسابًا جديدًا</string>
-    <string name="login_scout_leaders_note">هذا التطبيق مخصص لقادة %1$s %2$s المعتمدين فقط.</string>
 
     <!-- شاشة إنشاء حساب جديد (Sign Up) -->
     <string name="signup_title">إنشاء حساب قائد</string>

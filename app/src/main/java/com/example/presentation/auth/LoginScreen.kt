@@ -182,10 +182,7 @@ fun LoginScreen(
 
                 // النص التوضيحي
                 Text(
-                    text = replaceCustomWords(
-                        stringResource(id = R.string.login_subtitle, terms.groupNameDefinite),
-                        terms
-                    ),
+                    text = stringResource(id = R.string.login_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -432,23 +429,6 @@ fun LoginScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // ملاحظة الأمان
-                Text(
-                    text = replaceCustomWords(
-                        stringResource(
-                            id = R.string.login_scout_leaders_note,
-                            terms.groupName,
-                            terms.unitNameDefinite
-                        ),
-                        terms
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
             }
 
             SnackbarHost(
