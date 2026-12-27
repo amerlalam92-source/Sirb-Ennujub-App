@@ -213,8 +213,7 @@ class ScoutViewModel(
                         scout.surname.lowercase().contains(q) ||
                         scout.guardianName.lowercase().contains(q) ||
                         scout.guardianPhone.contains(q) ||
-                        scout.additionalPhones.any { it.contains(q) } ||
-                        scout.school.lowercase().contains(q)
+                        scout.additionalPhones.any { it.contains(q) }
             }
 
             matchesFilter && matchesQuery
@@ -444,7 +443,6 @@ class ScoutViewModel(
                         additionalPhones = scout.additionalPhones,
                         guardianRelation = scout.guardianRelation,
                         address = scout.address,
-                        school = scout.school,
                         academicStage = scout.academicStage,
                         academicLevelCode = scout.academicLevelCode,
                         joinYear = if (scout.joinYear in 2000..currentYear) scout.joinYear else currentYear,
@@ -512,10 +510,6 @@ class ScoutViewModel(
 
     fun onFormAddressChanged(address: String) {
         _formUiState.update { it.copy(address = address) }
-    }
-
-    fun onFormSchoolChanged(school: String) {
-        _formUiState.update { it.copy(school = school) }
     }
 
     fun onFormAcademicStageChanged(stage: String) {
@@ -686,7 +680,6 @@ class ScoutViewModel(
                     additionalPhones = cleanedAdditional,
                     guardianRelation = relation,
                     address = state.address.trim(),
-                    school = state.school.trim(),
                     academicStage = academicStage,
                     academicLevelCode = if (academicStage.isBlank()) "" else academicLevelCode,
                     joinYear = joinYear,

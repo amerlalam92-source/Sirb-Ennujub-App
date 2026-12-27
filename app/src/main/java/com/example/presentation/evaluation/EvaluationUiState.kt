@@ -50,8 +50,7 @@ data class EvaluationUiState(
             if (searchQuery.isBlank()) return scouts
             val query = searchQuery.trim().lowercase()
             return scouts.filter {
-                it.fullName.lowercase().contains(query) ||
-                        it.school.lowercase().contains(query)
+                it.fullName.lowercase().contains(query)
             }
         }
 

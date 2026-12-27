@@ -17,7 +17,6 @@ data class Scout(
     val additionalPhones: List<String> = emptyList(), // أرقام إضافية للولي
     val guardianRelation: String = RELATION_FATHER, // صلة القرابة (أب، جد، عم، خال، أخ، أخرى)
     val address: String = "", // العنوان
-    val school: String = "", // المدرسة
     val academicStage: String = "", // المرحلة الدراسية: "" | "PRIMARY" | "MIDDLE" | "HIGH"
     val academicLevelCode: String = "", // رمز المستوى الدراسي: "" | "P2".."P5" | "M1".."M4" | "S1".."S3"
     val joinYear: Int = AppTimeZone.newCalendar().get(Calendar.YEAR), // سنة الالتحاق بالكشافة

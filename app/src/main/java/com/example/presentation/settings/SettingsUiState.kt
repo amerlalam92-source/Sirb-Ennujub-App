@@ -55,6 +55,7 @@ data class SettingsUiState(
     // صيانة البيانات والحالات العامة
     val isRecalculatingAttendance: Boolean = false,
     val isReconcilingFinance: Boolean = false,
+    val isRemovingSchoolField: Boolean = false,
     val financeMaintenanceReport: FinanceMaintenanceReport? = null,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,

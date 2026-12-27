@@ -103,10 +103,6 @@ class ScoutRepositoryImpl(
             changes.add("العنوان: من '${old.address}' إلى '${scout.address}'")
             updates["address"] = scout.address.trim()
         }
-        if (isChanged(old.school, scout.school)) {
-            changes.add("المدرسة: من '${old.school}' إلى '${scout.school}'")
-            updates["school"] = scout.school.trim()
-        }
         if (isChanged(old.notes, scout.notes)) {
             changes.add("ملاحظات: من '${old.notes}' إلى '${scout.notes}'")
             updates["notes"] = scout.notes.trim()
@@ -425,6 +421,29 @@ class ScoutRepositoryImpl(
                 details = "تعديل يدوي: من $oldBalance إلى $sanitizedBalance",
                 unitId = scout.unitId ?: authRepository.getCurrentLeader()?.unitId
             )
+        }
+        return result
+    }
+
+    override suspend fun removeSchoolFieldFromAllScouts(): Result<Int> {
+        val result = dataSource.removeSchoolFieldFromAllScouts()
+        result.onSuccess { count ->
+            try {
+                activityLogDataSource.logActivity(
+                    userId = currentUserId,
+                    userName = currentUserName,
+                    action = "update",
+                    targetType = "scout_maintenance",
+                    targetId = "all_scouts",
+                    targetName = "جميع الأشبال",
+                    details = "حذف حقل المدرسة من جميع الأشبال ($count شبل)",
+                    unitId = authRepository.getCurrentLeader()?.unitId
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ScoutRepositoryImpl", "Failed to log removeSchoolFieldFromAllScouts activity", e)
+            }
         }
         return result
     }

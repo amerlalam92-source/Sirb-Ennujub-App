@@ -353,11 +353,6 @@ fun ScoutInfoScreen(
                             )
                             InfoItemRow(
                                 icon = Icons.Default.School,
-                                label = replaceCustomWords(stringResource(id = R.string.school_label), terms),
-                                value = scout.school.ifBlank { "غير مسجلة" }
-                            )
-                            InfoItemRow(
-                                icon = Icons.Default.School,
                                 label = stringResource(id = R.string.academic_level_label),
                                 value = stringResource(id = academicLevelLabelRes(scout.academicLevelCode))
                             )

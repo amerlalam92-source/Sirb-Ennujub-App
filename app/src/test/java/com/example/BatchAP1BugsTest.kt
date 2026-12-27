@@ -34,7 +34,6 @@ class BatchAP1BugsTest {
         guardianPhone = "0555123456",
         guardianRelation = Scout.RELATION_FATHER,
         address = "الجزائر",
-        school = "مدرسة النور",
         academicStage = academicStage,
         academicLevelCode = academicLevelCode,
         joinYear = 2024,

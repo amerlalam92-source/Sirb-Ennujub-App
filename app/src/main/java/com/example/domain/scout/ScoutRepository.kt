@@ -34,4 +34,5 @@ interface ScoutRepository {
         onServerResult: ((Result<Unit>) -> Unit)? = null
     ): Result<Unit>
     suspend fun updateCreditManually(scoutId: String, newBalance: Int): Result<Unit>
+    suspend fun removeSchoolFieldFromAllScouts(): Result<Int> = Result.success(0)
 }

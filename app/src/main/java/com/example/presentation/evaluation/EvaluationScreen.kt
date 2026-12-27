@@ -605,13 +605,6 @@ private fun ScoutEvaluationItemCard(
                         )
                     }
                 }
-                if (scout.school.isNotBlank()) {
-                    Text(
-                        text = scout.school,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(6.dp))
 

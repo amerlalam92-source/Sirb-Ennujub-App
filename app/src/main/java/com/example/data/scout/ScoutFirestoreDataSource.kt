@@ -238,6 +238,28 @@ class ScoutFirestoreDataSource(
     }
 
     /**
+     * ترحيل لمرة واحدة: حذف حقل المدرسة القديم ("school") من جميع وثائق الأشبال في Firestore
+     */
+    suspend fun removeSchoolFieldFromAllScouts(): Result<Int> {
+        return try {
+            val snapshot = collection.get().await()
+            val refs = snapshot.documents.map { it.reference }
+            refs.chunked(450).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { docRef ->
+                    batch.update(docRef, "school", FieldValue.delete())
+                }
+                batch.commit().await()
+            }
+            Result.success(refs.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
      * تحديث الرصيد المقدم للشبل (Credit Balance)
      */
     suspend fun updateCreditBalance(
@@ -423,7 +445,6 @@ class ScoutFirestoreDataSource(
                 additionalPhones = additionalList,
                 guardianRelation = if (relation in Scout.GUARDIAN_RELATIONS) relation else Scout.RELATION_FATHER,
                 address = doc.safeString("address"),
-                school = doc.safeString("school"),
                 academicStage = doc.safeString("academicStage"),
                 academicLevelCode = doc.safeString("academicLevelCode"),
                 joinYear = joinYear,
@@ -457,7 +478,6 @@ class ScoutFirestoreDataSource(
             "additionalPhones" to scout.additionalPhones.map { it.trim() }.filter { it.isNotBlank() },
             "guardianRelation" to scout.guardianRelation,
             "address" to scout.address.trim(),
-            "school" to scout.school.trim(),
             "academicStage" to scout.academicStage.trim(),
             "academicLevelCode" to scout.academicLevelCode.trim(),
             "joinYear" to scout.joinYear,

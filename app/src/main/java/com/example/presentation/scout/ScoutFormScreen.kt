@@ -626,35 +626,6 @@ fun ScoutFormScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // المدرسة / المستوى
-                        OutlinedTextField(
-                            value = formState.school,
-                            onValueChange = viewModel::onFormSchoolChanged,
-                            label = { Text(stringResource(id = R.string.school_label)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.School,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Text,
-                                imeAction = ImeAction.Next
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("form_school_input"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                            )
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
                         // المرحلة الدراسية (اختياري)
                         ExposedDropdownMenuBox(
                             expanded = academicStageDropdownExpanded,

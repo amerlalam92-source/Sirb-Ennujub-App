@@ -17,6 +17,7 @@ import com.example.domain.evaluation.usecases.DeleteCriteriaUseCase
 import com.example.domain.evaluation.usecases.ObserveCriteriaUseCase
 import com.example.domain.finance.FinanceRepository
 import com.example.domain.finance.FinanceSettings
+import com.example.domain.scout.ScoutRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -54,7 +55,8 @@ class SettingsViewModel(
     private val activityRepository: ActivityRepository,
     private val reminderPreferences: ReminderPreferences? = null,
     private val reminderScheduler: ActivityReminderScheduler? = null,
-    private val notificationsAllowedProvider: () -> Boolean = { true }
+    private val notificationsAllowedProvider: () -> Boolean = { true },
+    private val scoutRepository: ScoutRepository? = null
 ) : ViewModel() {
 
     private val _isMainLeader = MutableStateFlow(false)
@@ -819,6 +821,43 @@ class SettingsViewModel(
         _uiState.update { it.copy(financeMaintenanceReport = null) }
     }
 
+    fun removeSchoolFieldFromAllScouts() {
+        if (!_isMainLeader.value) {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("هذه العملية متاحة للقائد الرئيسي فقط"))
+            }
+            return
+        }
+        val repo = scoutRepository ?: run {
+            viewModelScope.launch {
+                _events.emit(SettingsEvent.ShowMessage("تعذر الوصول إلى مستودع الأشبال"))
+            }
+            return
+        }
+        viewModelScope.launchGuarded(actionGuard, "remove_school_field") {
+            _uiState.update { it.copy(isRemovingSchoolField = true) }
+            try {
+                val result = repo.removeSchoolFieldFromAllScouts()
+                result.onSuccess { count ->
+                    _events.emit(
+                        SettingsEvent.ShowMessage("تم حذف حقل المدرسة من $count شبل.")
+                    )
+                }.onFailure { e ->
+                    _events.emit(
+                        SettingsEvent.ShowMessage(
+                            UserErrorMapper.toArabic(
+                                e,
+                                "فشل حذف حقل المدرسة: تتطلب هذه العملية اتصالاً مستقراً بالإنترنت، ويمكنك إعادة المحاولة بأمان."
+                            )
+                        )
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isRemovingSchoolField = false) }
+            }
+        }
+    }
+
     // === دوال تذكيرات الأنشطة القادمة ===
 
     fun refreshReminderState() {
@@ -937,7 +976,8 @@ class SettingsViewModel(
         private val activityRepository: ActivityRepository,
         private val reminderPreferences: ReminderPreferences? = null,
         private val reminderScheduler: ActivityReminderScheduler? = null,
-        private val notificationsAllowedProvider: () -> Boolean = { true }
+        private val notificationsAllowedProvider: () -> Boolean = { true },
+        private val scoutRepository: ScoutRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -955,7 +995,8 @@ class SettingsViewModel(
                 activityRepository,
                 reminderPreferences,
                 reminderScheduler,
-                notificationsAllowedProvider
+                notificationsAllowedProvider,
+                scoutRepository
             ) as T
         }
     }

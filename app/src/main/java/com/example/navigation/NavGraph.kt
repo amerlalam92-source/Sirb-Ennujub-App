@@ -669,7 +669,8 @@ fun ScoutNavGraph(
                         com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
                             navController.context
                         )
-                    }
+                    },
+                    scoutRepository = appContainer.scoutRepository
                 )
             )
 
@@ -718,7 +719,8 @@ fun ScoutNavGraph(
                         com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
                             navController.context
                         )
-                    }
+                    },
+                    scoutRepository = appContainer.scoutRepository
                 )
             )
 
@@ -771,7 +773,8 @@ fun ScoutNavGraph(
                         com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
                             navController.context
                         )
-                    }
+                    },
+                    scoutRepository = appContainer.scoutRepository
                 )
             )
             GeneralSettingsScreen(
@@ -807,7 +810,8 @@ fun ScoutNavGraph(
                         com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
                             navController.context
                         )
-                    }
+                    },
+                    scoutRepository = appContainer.scoutRepository
                 )
             )
             EvaluationPointsSettingsScreen(
@@ -843,7 +847,8 @@ fun ScoutNavGraph(
                         com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
                             navController.context
                         )
-                    }
+                    },
+                    scoutRepository = appContainer.scoutRepository
                 )
             )
             FinanceSettingsScreen(
@@ -879,7 +884,8 @@ fun ScoutNavGraph(
                         com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
                             navController.context
                         )
-                    }
+                    },
+                    scoutRepository = appContainer.scoutRepository
                 )
             )
             MainLeaderSettingsScreen(
@@ -918,7 +924,8 @@ fun ScoutNavGraph(
                         com.example.reminders.ActivityReminderScheduler.areNotificationsAllowed(
                             navController.context
                         )
-                    }
+                    },
+                    scoutRepository = appContainer.scoutRepository
                 )
             )
             AccountSettingsScreen(

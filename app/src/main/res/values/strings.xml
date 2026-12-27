@@ -89,7 +89,6 @@
     <string name="relation_brother">أخ</string>
     <string name="relation_other">أخرى</string>
     <string name="address_label">العنوان السكني</string>
-    <string name="school_label">المدرسة / المستوى</string>
     <string name="join_year_label">سنة الالتحاق بالكشافة</string>
     <string name="status_label">الحالة الكشفية</string>
     <string name="status_active">نشط بالسرب</string>

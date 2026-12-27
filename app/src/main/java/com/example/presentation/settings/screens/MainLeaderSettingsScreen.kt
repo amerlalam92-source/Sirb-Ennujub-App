@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SupervisorAccount
@@ -103,6 +104,7 @@ fun MainLeaderSettingsScreen(
     val terms = LocalAppTerms.current
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    var showRemoveSchoolDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var isUploadingLogo by remember { mutableStateOf(false) }
 
@@ -765,6 +767,49 @@ fun MainLeaderSettingsScreen(
                             }
                             Text("فحص وتصحيح الأرصدة المالية")
                         }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        )
+
+                        Text(
+                            text = "ترحيل لمرة واحدة لحذف حقل المدرسة القديم نهائياً من جميع وثائق الأشبال في قاعدة البيانات.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        OutlinedButton(
+                            onClick = { showRemoveSchoolDialog = true },
+                            enabled = isMainLeader && !uiState.isRemovingSchoolField,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("remove_school_field_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            if (uiState.isRemovingSchoolField) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text("حذف حقل المدرسة من جميع الأشبال")
+                        }
                     }
                 }
             }
@@ -904,6 +949,47 @@ fun MainLeaderSettingsScreen(
                         text = "حسناً",
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+        )
+    }
+
+    if (showRemoveSchoolDialog) {
+        AppAlertDialog(
+            onDismissRequest = { showRemoveSchoolDialog = false },
+            title = {
+                Text(
+                    text = "حذف حقل المدرسة من جميع الأشبال",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Text(
+                    text = "سيتم حذف حقل المدرسة نهائياً من جميع الأشبال. هل تريد المتابعة؟",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveSchoolDialog = false
+                        viewModel.removeSchoolFieldFromAllScouts()
+                    },
+                    modifier = Modifier.testTag("remove_school_field_confirm")
+                ) {
+                    Text(
+                        text = "تأكيد الحذف",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showRemoveSchoolDialog = false },
+                    modifier = Modifier.testTag("remove_school_field_cancel")
+                ) {
+                    Text(text = "إلغاء")
                 }
             }
         )
