@@ -68,6 +68,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.example.presentation.common.CustomTopAppBar
 import com.example.presentation.common.LocalAppTerms
+import com.example.presentation.common.TopBarMenuItem
+import com.example.presentation.common.TopBarOverflowMenu
 import com.example.presentation.common.replaceCustomWords
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -192,42 +194,32 @@ fun ScoutDetailScreen(
                             )
                         }
 
-                        // زر الأرشفة أو إلغاء الأرشفة
-                        if (scout.isActive) {
-                            IconButton(
-                                onClick = { showArchiveDialog = true },
-                                modifier = Modifier.testTag("archive_scout_topbar_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Archive,
-                                    contentDescription = replaceCustomWords(stringResource(id = R.string.action_archive_scout), terms),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        // قائمة المزيد: أرشفة/إلغاء أرشفة وحذف الشبل
+                        val overflowItems = listOf(
+                            if (scout.isActive) {
+                                TopBarMenuItem(
+                                    label = replaceCustomWords(stringResource(id = R.string.action_archive_scout), terms),
+                                    icon = Icons.Default.Archive,
+                                    testTag = "archive_scout_topbar_button",
+                                    onClick = { showArchiveDialog = true }
                                 )
-                            }
-                        } else {
-                            IconButton(
-                                onClick = { showUnarchiveDialog = true },
-                                modifier = Modifier.testTag("unarchive_scout_topbar_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Unarchive,
-                                    contentDescription = replaceCustomWords(stringResource(id = R.string.action_unarchive_scout), terms),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                TopBarMenuItem(
+                                    label = replaceCustomWords(stringResource(id = R.string.action_unarchive_scout), terms),
+                                    icon = Icons.Default.Unarchive,
+                                    testTag = "unarchive_scout_topbar_button",
+                                    onClick = { showUnarchiveDialog = true }
                                 )
-                            }
-                        }
-
-                        // زر الحذف
-                        IconButton(
-                            onClick = { showDeleteDialog = true },
-                            modifier = Modifier.testTag("delete_scout_topbar_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = replaceCustomWords(stringResource(id = R.string.action_delete_scout), terms),
-                                tint = MaterialTheme.colorScheme.error
+                            },
+                            TopBarMenuItem(
+                                label = replaceCustomWords(stringResource(id = R.string.action_delete_scout), terms),
+                                icon = Icons.Default.Delete,
+                                testTag = "delete_scout_topbar_button",
+                                onClick = { showDeleteDialog = true },
+                                destructive = true
                             )
-                        }
+                        )
+                        TopBarOverflowMenu(items = overflowItems)
                     }
                 }
             )
@@ -1174,9 +1166,12 @@ private fun ScoutHobbyBadgesSummaryCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -1192,11 +1187,13 @@ private fun ScoutHobbyBadgesSummaryCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(id = R.string.hobby_scout_summary_card_title),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = String.format(
@@ -1206,7 +1203,9 @@ private fun ScoutHobbyBadgesSummaryCard(
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (grantedCount > 0) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (grantedCount > 0) FontWeight.SemiBold else FontWeight.Normal
+                            fontWeight = if (grantedCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1214,7 +1213,8 @@ private fun ScoutHobbyBadgesSummaryCard(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp)
                 )
             }
 

@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -283,6 +285,7 @@ fun ScoutProgressDetailScreen(
  * - إذا كانت ممنوحة: رقاقة "ممنوحة" صغيرة + تاريخ المنح
  * - أيقونة السهم المتجه لليسار KeyboardArrowLeft
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BadgeClickableSummaryCard(
     badge: BadgeProgress,
@@ -368,39 +371,47 @@ private fun BadgeClickableSummaryCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (badge.isGranted) {
-                    val dateStr = badge.grantedAt?.let { dateFormatter.format(Date(it)) } ?: ""
-                    Surface(
-                        color = Color(0xFF2E7D32).copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                Box(modifier = Modifier.weight(1f)) {
+                    if (badge.isGranted) {
+                        val dateStr = badge.grantedAt?.let { dateFormatter.format(Date(it)) } ?: ""
+                        Surface(
+                            color = Color(0xFF2E7D32).copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text(
-                                text = stringResource(id = R.string.progress_granted_chip),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFF2E7D32)
-                            )
-                            if (dateStr.isNotBlank()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
                                 Text(
-                                    text = dateStr,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF2E7D32)
+                                    text = stringResource(id = R.string.progress_granted_chip),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color(0xFF2E7D32),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                if (dateStr.isNotBlank()) {
+                                    Text(
+                                        text = dateStr,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF2E7D32),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
+                    } else {
+                        Text(
+                            text = stringResource(id = R.string.progress_card_tap_for_details),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                } else {
-                    Text(
-                        text = stringResource(id = R.string.progress_card_tap_for_details),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
 
                 Icon(
@@ -417,6 +428,7 @@ private fun BadgeClickableSummaryCard(
 /**
  * بطاقة الترويسة العلوية لملخص تقدم الشبل الإجمالي
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScoutOverallHeaderCard(
     scoutName: String,
@@ -443,14 +455,15 @@ private fun ScoutOverallHeaderCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 ) {
                     Box(
                         modifier = Modifier
@@ -471,7 +484,9 @@ private fun ScoutOverallHeaderCard(
                         Text(
                             text = scoutName,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = format(
@@ -487,7 +502,8 @@ private fun ScoutOverallHeaderCard(
 
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 ) {
                     Text(
                         text = format(
@@ -497,6 +513,8 @@ private fun ScoutOverallHeaderCard(
                         ),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }

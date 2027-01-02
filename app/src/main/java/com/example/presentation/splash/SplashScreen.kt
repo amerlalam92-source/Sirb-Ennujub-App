@@ -6,13 +6,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +32,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.auth.AuthRepository
 import com.example.presentation.common.AppLogo
@@ -89,17 +95,23 @@ fun SplashScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .testTag("splash_screen_container"),
         contentAlignment = Alignment.Center
     ) {
+        val logoSize = minOf(200.dp, maxHeight * 0.32f)
+        val logoToTitleSpace = if (maxHeight < 550.dp) 16.dp else 28.dp
+        val subtitleToSpinnerSpace = if (maxHeight < 550.dp) 24.dp else 48.dp
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp)
                 .scale(scale.value)
                 .alpha(alpha.value)
@@ -108,20 +120,36 @@ fun SplashScreen(
             AppLogo(
                 contentDescription = stringResource(id = R.string.splash_title),
                 modifier = Modifier
-                    .size(200.dp)
+                    .size(logoSize)
                     .clip(CircleShape)
                     .testTag("splash_app_logo")
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(logoToTitleSpace))
 
             // اسم الوحدة / السرب
-            Text(
-                text = stringResource(id = R.string.splash_title),
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center
-            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+            ) {
+                val availableDp = maxWidth.value
+                val computedSp = (availableDp / 24f).coerceIn(16f, 30f)
+                Text(
+                    text = stringResource(id = R.string.splash_title),
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = computedSp.sp,
+                        lineHeight = (computedSp * 1.15f).sp
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -133,7 +161,7 @@ fun SplashScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(subtitleToSpinnerSpace))
 
             // مؤشر التحميل
             CircularProgressIndicator(

@@ -2,7 +2,10 @@ package com.example.presentation.common
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,10 +42,19 @@ import com.example.R
 val LocalOnZoomClick = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
+ * Calculates the maximum width (in dp) allowed for the trailing actions region
+ * in [CustomTopAppBar], guaranteeing room for the centered title on narrow screens.
+ */
+internal fun maxTopBarActionsWidthDp(
+    barWidthDp: Float,
+    maxFraction: Float = 0.45f
+): Float = (barWidthDp * maxFraction).coerceAtLeast(48f)
+
+/**
  * شريط تطبيق علوي موحد ومخصص لجميع الشاشات
  * يعالج مشكلة اقتطاع النصوص في المكون القياسي TopAppBar عبر مرونة الارتفاع ودعم تكبير الخط
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CustomTopAppBar(
     title: String,
@@ -57,14 +70,16 @@ fun CustomTopAppBar(
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val maxActionsWidth = maxTopBarActionsWidthDp(maxWidth.value).dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             // Leading Icon (Menu, Back, etc.)
             if (navigationIcon != null) {
                 Box(
@@ -110,21 +125,26 @@ fun CustomTopAppBar(
                 }
             }
 
-            // Trailing Actions
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = effectiveOnZoomClick,
-                    modifier = Modifier.testTag("top_bar_zoom_button")
+                // Trailing Actions (capped at <= 45% of bar width so the title never collapses)
+                FlowRow(
+                    modifier = Modifier.widthIn(max = maxActionsWidth),
+                    horizontalArrangement = Arrangement.End,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.ZoomIn,
-                        contentDescription = stringResource(id = R.string.action_ui_scale),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(
+                        onClick = effectiveOnZoomClick,
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .testTag("top_bar_zoom_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ZoomIn,
+                            contentDescription = stringResource(id = R.string.action_ui_scale),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    actions()
                 }
-                actions()
             }
         }
     }

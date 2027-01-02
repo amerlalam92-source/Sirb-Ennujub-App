@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -100,6 +101,8 @@ import com.example.presentation.common.LocalAppTerms
 import com.example.domain.settings.replaceCustomWords
 import com.example.presentation.attendance.AttendanceRowItem
 import com.example.presentation.common.CustomTopAppBar
+import com.example.presentation.common.TopBarMenuItem
+import com.example.presentation.common.TopBarOverflowMenu
 import com.example.presentation.common.UserErrorMapper
 import com.example.presentation.reports.PdfExporter
 import java.text.SimpleDateFormat
@@ -214,21 +217,6 @@ fun ActivityDetailScreen(
                     if (detailState is ActivityDetailUiState.Success) {
                         val activity = (detailState as ActivityDetailUiState.Success).activity
 
-                        // زر المشاركة كملف PDF شامل
-                        IconButton(
-                            onClick = {
-                                viewModel.shareActivityFullReport(context, activity)
-                            },
-                            enabled = !isExportingReportPdf,
-                            modifier = Modifier.testTag("share_activity_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = stringResource(id = R.string.share_action),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
                         // زر التعديل
                         IconButton(
                             onClick = { onNavigateToEdit(activityId) },
@@ -241,24 +229,35 @@ fun ActivityDetailScreen(
                             )
                         }
 
-                        // زر حذف النشاط (للقائد الرئيسي فقط)
-                        if (isMainLeader) {
-                            IconButton(
-                                onClick = { showDeleteDialog = true },
-                                enabled = !isDeleting,
-                                modifier = Modifier.testTag("delete_activity_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = stringResource(id = R.string.delete_activity_action),
-                                    tint = if (isDeleting) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                    } else {
-                                        MaterialTheme.colorScheme.error
-                                    }
+                        // قائمة المزيد: مشاركة كملف PDF شامل + حذف النشاط (للقائد الرئيسي فقط)
+                        val shareLabel = stringResource(id = R.string.share_action)
+                        val deleteLabel = stringResource(id = R.string.delete_activity_action)
+                        val overflowItems = buildList {
+                            add(
+                                TopBarMenuItem(
+                                    label = shareLabel,
+                                    icon = Icons.Default.Share,
+                                    testTag = "share_activity_button",
+                                    onClick = {
+                                        viewModel.shareActivityFullReport(context, activity)
+                                    },
+                                    enabled = !isExportingReportPdf
+                                )
+                            )
+                            if (isMainLeader) {
+                                add(
+                                    TopBarMenuItem(
+                                        label = deleteLabel,
+                                        icon = Icons.Default.Delete,
+                                        testTag = "delete_activity_button",
+                                        onClick = { showDeleteDialog = true },
+                                        destructive = true,
+                                        enabled = !isDeleting
+                                    )
                                 )
                             }
                         }
+                        TopBarOverflowMenu(items = overflowItems)
                     }
                 }
             )
@@ -557,31 +556,67 @@ fun ActivityDetailScreen(
                                                 shape = RoundedCornerShape(10.dp),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Row(
+                                                BoxWithConstraints(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                        .padding(12.dp)
                                                 ) {
-                                                    Text(
-                                                        text = stringResource(id = R.string.attendance_list_empty_hint),
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                    if (editWindow == AttendanceEditWindow.EDITABLE) {
-                                                        Button(
-                                                            onClick = { onNavigateToAttendance(activity.id) },
-                                                            colors = ButtonDefaults.buttonColors(
-                                                                containerColor = MaterialTheme.colorScheme.primary
-                                                            ),
-                                                            shape = RoundedCornerShape(8.dp),
-                                                            modifier = Modifier.testTag("start_attendance_btn")
+                                                    if (maxWidth < 300.dp) {
+                                                        Column(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                                         ) {
                                                             Text(
-                                                                text = stringResource(id = R.string.attendance_start_button),
-                                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                                                text = stringResource(id = R.string.attendance_list_empty_hint),
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                modifier = Modifier.fillMaxWidth()
                                                             )
+                                                            if (editWindow == AttendanceEditWindow.EDITABLE) {
+                                                                Button(
+                                                                    onClick = { onNavigateToAttendance(activity.id) },
+                                                                    colors = ButtonDefaults.buttonColors(
+                                                                        containerColor = MaterialTheme.colorScheme.primary
+                                                                    ),
+                                                                    shape = RoundedCornerShape(8.dp),
+                                                                    modifier = Modifier.testTag("start_attendance_btn")
+                                                                ) {
+                                                                    Text(
+                                                                        text = stringResource(id = R.string.attendance_start_button),
+                                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    } else {
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.SpaceBetween
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(id = R.string.attendance_list_empty_hint),
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .padding(end = 8.dp)
+                                                            )
+                                                            if (editWindow == AttendanceEditWindow.EDITABLE) {
+                                                                Button(
+                                                                    onClick = { onNavigateToAttendance(activity.id) },
+                                                                    colors = ButtonDefaults.buttonColors(
+                                                                        containerColor = MaterialTheme.colorScheme.primary
+                                                                    ),
+                                                                    shape = RoundedCornerShape(8.dp),
+                                                                    modifier = Modifier.testTag("start_attendance_btn")
+                                                                ) {
+                                                                    Text(
+                                                                        text = stringResource(id = R.string.attendance_start_button),
+                                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                                                    )
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
